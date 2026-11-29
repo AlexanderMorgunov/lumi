@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GameContext } from '@dayenglish/game-sdk';
 import { createSession } from '../game/session';
 import { attachDayEnglish, validateHostOrigin } from './dayenglish';
-import type { PlatformConnection } from './dayenglish';
+import type { GameExitControl, PlatformConnection } from './dayenglish';
 import { createVocabularyAccess } from './vocabulary';
 
 const options = {
@@ -48,6 +48,36 @@ function fixture() {
 }
 
 describe('SDK lifecycle boundary', () => {
+  it('offers a catalogue exit when supported and sends it only to an active host', async () => {
+    const f = fixture();
+    const request = vi.spyOn(f.connection, 'request').mockResolvedValue(null);
+    const onExit = vi.fn<(control: GameExitControl | null) => void>();
+    const detach = attachDayEnglish(
+      createSession(),
+      options,
+      vi.fn(),
+      () => f.connection,
+      undefined,
+      undefined,
+      onExit,
+    );
+    expect(onExit).not.toHaveBeenCalled();
+    f.settle({ ...context, capabilities: ['navigation.exit.v1'] });
+    await Promise.resolve();
+    const control = onExit.mock.lastCall?.[0];
+    if (!control) throw new Error('Catalogue exit is unavailable');
+    await control.requestExit();
+    expect(request).toHaveBeenCalledWith('navigation.exit', null, {
+      timeoutMs: 5000,
+    });
+    f.emit('paused');
+    await expect(control.requestExit()).rejects.toThrow('unavailable');
+    expect(request).toHaveBeenCalledTimes(1);
+    f.emit('closed');
+    expect(onExit).toHaveBeenLastCalledWith(null);
+    detach();
+  });
+
   it('updates window controls without resuming a host-paused game and hides controls on close', async () => {
     const f = fixture();
     const session = createSession();

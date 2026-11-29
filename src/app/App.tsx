@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameSession } from '../game/session';
 import {
   attachDayEnglish,
+  type GameExitControl,
   type GameWindowControl,
 } from '../platform/dayenglish';
 import { GameWindowButton } from './GameWindowButton';
@@ -65,6 +66,8 @@ export function App({
     null,
   );
   const [windowPending, setWindowPending] = useState(false);
+  const [exitControl, setExitControl] = useState<GameExitControl | null>(null);
+  const [exitPending, setExitPending] = useState(false);
   const [nativeExpanded, setNativeExpanded] = useState(false);
   useEffect(() => {
     const changed = () => setNativeExpanded(!!document.fullscreenElement);
@@ -144,7 +147,7 @@ export function App({
   );
   const dialogueSceneShown = dialogueScenePreference ?? mobileDialogue;
   const [rotationHint, setRotationHint] = useState(true);
-  const [fullscreenMessage, setFullscreenMessage] = useState('');
+  const [hostControlMessage, setHostControlMessage] = useState('');
   const [status, setStatus] = useState(settings.status);
   const [hidden, setHidden] = useState(document.hidden);
   const [toast, setToast] = useState('');
@@ -273,6 +276,7 @@ export function App({
       undefined,
       vocabulary,
       setWindowControl,
+      setExitControl,
     );
   }, [session, settings, vocabulary]);
   useEffect(() => {
@@ -306,9 +310,9 @@ export function App({
         await windowControl.setExpanded(!windowControl.expanded);
       } else if (document.fullscreenElement) await document.exitFullscreen();
       else await shell.current?.requestFullscreen();
-      setFullscreenMessage('');
+      setHostControlMessage('');
     } catch {
-      setFullscreenMessage(
+      setHostControlMessage(
         'Не удалось изменить размер окна. Попробуйте ещё раз. Игра продолжает работать.',
       );
     } finally {
@@ -322,6 +326,28 @@ export function App({
       pending={windowPending}
       onClick={() => void fullscreen()}
     />
+  );
+  async function returnToCatalog() {
+    if (!exitControl || exitPending) return;
+    setExitPending(true);
+    setHostControlMessage('');
+    try {
+      await exitControl.requestExit();
+    } catch {
+      setHostControlMessage(
+        'Не удалось вернуться к играм. Попробуйте ещё раз.',
+      );
+    } finally {
+      setExitPending(false);
+    }
+  }
+  const exitButton = exitControl && (
+    <button
+      disabled={exitPending || state.externallyPaused || state.closed}
+      onClick={() => void returnToCatalog()}
+    >
+      К играм DayEnglish
+    </button>
   );
   const sceneToggle = conversation && (
     <button
@@ -481,9 +507,9 @@ export function App({
           : 'off'
       }
     >
-      {fullscreenMessage && (
+      {hostControlMessage && (
         <p className="game-window-error" role="status">
-          {fullscreenMessage}
+          {hostControlMessage}
         </p>
       )}
       {entered && (
@@ -1037,6 +1063,7 @@ export function App({
                 onClose={closePanel}
                 onOpen={openPanel}
                 windowButton={windowButton}
+                exitButton={exitButton}
                 onTitle={() => {
                   stopListening();
                   closePanel();
@@ -1137,6 +1164,7 @@ export function App({
                     Пересмотреть пролог
                   </button>
                   {windowButton}
+                  {screen === 'title' && exitButton}
                   <details>
                     <summary>Об игре</summary>
                     <p>{status}</p>

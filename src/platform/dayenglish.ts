@@ -8,6 +8,7 @@ export type GameWindowControl = {
   expanded: boolean;
   setExpanded: (expanded: boolean) => Promise<void>;
 };
+export type GameExitControl = { requestExit: () => Promise<void> };
 
 export function validateHostOrigin(value: string) {
   const url = new URL(value);
@@ -31,6 +32,7 @@ export function attachDayEnglish(
   connect: typeof connectDayEnglish = connectDayEnglish,
   vocabulary?: VocabularyAccess,
   onWindow?: (control: GameWindowControl | null) => void,
+  onExit?: (control: GameExitControl | null) => void,
 ) {
   validateHostOrigin(options.hostOrigin);
   session.setPaused('platform', true);
@@ -82,6 +84,7 @@ export function attachDayEnglish(
     if (type === 'closed') {
       active = false;
       onWindow?.(null);
+      onExit?.(null);
       vocabulary?.bind('closed');
       session.close();
       onStatus('DayEnglish закрыл сессию. Откройте игру заново из платформы.');
@@ -108,6 +111,16 @@ export function attachDayEnglish(
       ready = true;
       windowAvailable = context.capabilities.includes('view.window.v1');
       if (windowAvailable) publishWindow(context.view?.expanded === true);
+      if (context.capabilities.includes('navigation.exit.v1')) {
+        onExit?.({
+          async requestExit() {
+            if (!active || hostPaused) throw new Error('unavailable');
+            await connection.request('navigation.exit', null, {
+              timeoutMs: 5000,
+            });
+          },
+        });
+      }
       session.setView({ reducedMotion: context.reducedMotion === true });
       vocabulary?.bind(
         context.capabilities.includes('vocabulary.capture.v1')
@@ -136,6 +149,7 @@ export function attachDayEnglish(
   return () => {
     active = false;
     onWindow?.(null);
+    onExit?.(null);
     vocabulary?.bind('unavailable');
     unsubscribe();
     connection.close();
