@@ -563,6 +563,11 @@ details p {
   color: #ccd1b9;
   max-width: 240px;
 }
+@media (max-height: 650px) {
+  .title-content:has(.title-exit) .title-note {
+    display: none;
+  }
+}
 .cinematic {
   z-index: 5;
 }

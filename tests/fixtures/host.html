@@ -41,6 +41,12 @@
       const iframe = document.querySelector('iframe'),
         confirmation = document.querySelector('#confirmation');
       const requests = [];
+      const params = new URLSearchParams(location.search);
+      const capabilities = params.has('no-capability')
+        ? []
+        : ['vocabulary.capture.v1'];
+      if (params.has('game-exit'))
+        capabilities.push('view.window.v1', 'navigation.exit.v1');
       let pending;
       const send = (data) =>
         iframe.contentWindow.postMessage(
@@ -71,9 +77,7 @@
               releaseId: '1.0.0',
               locale: 'ru',
               reducedMotion: true,
-              capabilities: location.search.includes('no-capability')
-                ? []
-                : ['vocabulary.capture.v1'],
+              capabilities,
             },
           });
         }
@@ -81,7 +85,7 @@
           requests.push({ method: data.method, payload: data.payload });
           document.querySelector('#requests').textContent =
             JSON.stringify(requests);
-          pending = data.requestId;
+          pending = data;
           confirmation.hidden = false;
           send({ type: 'event', event: { type: 'paused' } });
         }
@@ -95,10 +99,13 @@
           else {
             send({
               type: 'response',
-              requestId: pending,
+              requestId: pending.requestId,
               ...(status === 'error'
                 ? { error: { code: 'network_error' } }
-                : { result: { status } }),
+                : {
+                    result:
+                      pending.method === 'navigation.exit' ? null : { status },
+                  }),
             });
             send({ type: 'event', event: { type: 'resumed' } });
           }

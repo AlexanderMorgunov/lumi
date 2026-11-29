@@ -343,10 +343,12 @@ export function App({
   }
   const exitButton = exitControl && (
     <button
+      type="button"
+      className={screen === 'title' ? 'quiet title-exit' : undefined}
       disabled={exitPending || state.externallyPaused || state.closed}
       onClick={() => void returnToCatalog()}
     >
-      К играм DayEnglish
+      {screen === 'title' ? 'Выйти' : 'К играм DayEnglish'}
     </button>
   );
   const sceneToggle = conversation && (
@@ -956,6 +958,7 @@ export function App({
                   Сразу в мастерскую
                 </button>
               )}
+              {exitButton}
             </div>
             <p className="title-note">
               Английский начинается с маленькой просьбы
@@ -1164,7 +1167,6 @@ export function App({
                     Пересмотреть пролог
                   </button>
                   {windowButton}
-                  {screen === 'title' && exitButton}
                   <details>
                     <summary>Об игре</summary>
                     <p>{status}</p>
