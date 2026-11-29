@@ -25,7 +25,7 @@
     "check": "npm run skills:check && npm run lint && npm run format:check && npm run release:test && npm test && npm run build"
   },
   "dependencies": {
-    "@dayenglish/game-sdk": "file:vendor/dayenglish-game-sdk-0.2.0.tgz",
+    "@dayenglish/game-sdk": "file:vendor/dayenglish-game-sdk-0.3.0.tgz",
     "phaser": "4.2.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

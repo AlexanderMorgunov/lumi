@@ -10,6 +10,7 @@ export function PauseMenu({
   onOpen,
   onTitle,
   windowButton,
+  exitButton,
 }: {
   room: PuzzleState;
   onClose: () => void;
@@ -18,6 +19,7 @@ export function PauseMenu({
   ) => void;
   onTitle: () => void;
   windowButton: ReactNode;
+  exitButton: ReactNode;
 }) {
   return (
     <>
@@ -82,6 +84,7 @@ export function PauseMenu({
         <div className="pause-exit">
           {windowButton}
           <button onClick={onTitle}>В главное меню</button>
+          {exitButton}
         </div>
       </footer>
     </>
