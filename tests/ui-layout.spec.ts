@@ -48,6 +48,42 @@ test('embedded title menu fits short desktop and phone frames without scrolling'
   }
 });
 
+test('the hosted main menu offers a reachable exit to DayEnglish', async ({
+  page,
+}) => {
+  await page.goto('/tests/fixtures/host.html?game-exit');
+  await page.locator('iframe').evaluate((el) => {
+    el.style.height = '100dvh';
+  });
+  const game = page.frameLocator('iframe');
+  const menu = game.locator('.title-screen');
+  const exit = game.getByRole('button', { name: 'Выйти', exact: true });
+  await expect(exit).toBeEnabled();
+  for (const [width, height] of [
+    [303, 518],
+    [568, 320],
+    [1118, 583],
+  ]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    expect(
+      await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+    ).toBe(true);
+    await reachable(exit);
+    await reachable(
+      game.getByRole('button', { name: 'Сразу в мастерскую', exact: true }),
+    );
+  }
+  await exit.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#requests')).toHaveText(
+    '[{"method":"navigation.exit","payload":null}]',
+  );
+  await expect(exit).toBeDisabled();
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(exit).toBeEnabled();
+  await expect(menu).toBeVisible();
+});
+
 test('short landscape keeps entry actions, dialogue and first-step cue readable', async ({
   page,
 }) => {
