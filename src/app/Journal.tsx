@@ -142,7 +142,9 @@ export function Journal({
                     </>
                   )}{' '}
                   {(level.message.intent === 'describe-object' ||
-                    level.message.intent === 'label-group') && (
+                    level.message.intent === 'label-group' ||
+                    (level.message.intent === 'label-context' &&
+                      room.reference?.indicatedId)) && (
                     <>
                       О чём:{' '}
                       {room.reference?.objects.find(
@@ -185,7 +187,8 @@ export function Journal({
                           :{' '}
                           <span lang="en">
                             {message.text}
-                            {level.message!.intent === 'label-group'
+                            {level.message!.intent === 'label-group' ||
+                            level.setting
                               ? ''
                               : message.question
                                 ? '?'

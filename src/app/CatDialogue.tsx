@@ -10,7 +10,6 @@ import { reflectionOrder } from '../domain/reflection-order';
 import {
   appleLesson,
   theLesson,
-  nextEpisodes,
   reflections,
   type MeaningChoice,
 } from '../domain/episodes';
@@ -26,12 +25,18 @@ const speakerNames = {
   tik: 'ТИК',
   marta: 'МАРТА',
   lumi: 'ЛЮМИ',
+  iva: 'ИВА',
+  sana: 'САНА',
+  lev: 'ЛЕВ',
 };
 const speakerDialogueLabels = {
   cat: 'Разговор с котом',
   tik: 'Разговор с Тиком',
   marta: 'Разговор с Мартой',
   lumi: 'Реплика Люми',
+  iva: 'Разговор с Ивой',
+  sana: 'Разговор с Саной',
+  lev: 'Разговор со Львом',
 };
 export type { Conversation } from '../domain/dialogue';
 export function CatDialogue({
@@ -48,6 +53,7 @@ export function CatDialogue({
   field,
   room,
   onNextEpisode,
+  nextEpisodeAvailable,
   onExplain,
   onSpeak,
   playing,
@@ -68,6 +74,7 @@ export function CatDialogue({
   field: RefObject<HTMLDivElement | null>;
   room: PuzzleState;
   onNextEpisode: () => void;
+  nextEpisodeAvailable: boolean;
   onExplain: (choice: MeaningChoice) => void;
   onSpeak: (word: string) => void;
   playing: string | null;
@@ -102,9 +109,7 @@ export function CatDialogue({
   const nextEpisode =
     conversation === 'success' &&
     last &&
-    (Boolean(room.definition.continuation) ||
-      nextEpisodes[room.episode] !== null ||
-      room.episode === 'chapterFinale') &&
+    (Boolean(room.definition.continuation) || nextEpisodeAvailable) &&
     canContinue;
   useEffect(() => {
     if (meaningCheck && !suspended)
@@ -158,9 +163,11 @@ export function CatDialogue({
           'Следующая часть')
         : room.episode === 'chapterFinale'
           ? 'Отправиться на станцию'
-          : room.definition.message
-            ? 'Следующий эпизод'
-            : 'Следующая просьба'}
+          : room.episode === 'chapter-02-20'
+            ? 'Отправиться в Сады указателей'
+            : room.definition.message
+              ? 'Следующий эпизод'
+              : 'Следующая просьба'}
     </button>
   );
   const replyAction = (
@@ -211,11 +218,17 @@ export function CatDialogue({
         />
       ) : speaker === 'lumi' ? (
         <LumiPortrait className="dialogue-lumi-portrait" />
-      ) : (
+      ) : speaker === 'cat' ? (
         <CatPortrait
           playing={catVoice.playing && !suspended}
           animate={catVoice.animate}
           getMouth={catVoice.getMouth}
+        />
+      ) : (
+        <img
+          className="station-portrait garden-portrait"
+          src={`${import.meta.env.BASE_URL}art/garden/${speaker}-v1.webp`}
+          alt=""
         />
       )}
       <div className="cat-heading">
@@ -337,8 +350,11 @@ export function CatDialogue({
               <p ref={answerFeedback} role="status">
                 <SpokenText
                   text={
-                    reflection?.choices.find((choice) => choice.id === answer)
-                      ?.feedback ?? ''
+                    answer === 'rollcall-context'
+                      ? 'Верно. Местоимение зависит от участников разговора, форма be — от подлежащего, а Yes или No — от фактов. Люми и Тик готовы к дороге.'
+                      : (reflection?.choices.find(
+                          (choice) => choice.id === answer,
+                        )?.feedback ?? '')
                   }
                   playing={playing}
                   disabled={suspended}

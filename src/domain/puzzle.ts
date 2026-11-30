@@ -283,6 +283,11 @@ export function evaluatePhrase(state: Room): Evaluation {
       const context = state.definition.message;
       if (!context) return { ...evaluation, goal: false };
       if (context.exchange) return exchangeMeaning(context, words);
+      if (context.intent === 'label-context')
+        return {
+          ...evaluation,
+          referentId: state.reference?.indicatedId ?? undefined,
+        };
       const speaker = context.people[context.speaker];
       if (
         ((context.intent === 'introduce-self' ||
@@ -562,10 +567,12 @@ export function reducePuzzle(
     )?.effect;
     const message = state.definition.message;
     const isMessage = effect?.type === 'record-message';
+    const referenceOutcome = state.definition.referenceOutcome;
     const describedObject =
       isMessage &&
       (message?.intent === 'describe-object' ||
-        message?.intent === 'label-group')
+        message?.intent === 'label-group' ||
+        message?.intent === 'label-context')
         ? state.reference?.objects.find(
             (object) => object.id === evaluation.referentId,
           )
@@ -633,32 +640,46 @@ export function reducePuzzle(
           ]
         : state.inventory,
       reference:
-        evaluation.goal &&
-        !isMessage &&
-        evaluation.referentId &&
-        state.reference
+        evaluation.goal && referenceOutcome && state.reference
           ? {
               ...state.reference,
-              indicatedId: evaluation.referentId,
-              knownIds: [
-                ...new Set([
-                  ...state.reference.knownIds,
-                  evaluation.referentId,
-                ]),
-              ],
               objects: state.reference.objects.map((object) =>
-                object.id === evaluation.referentId
+                object.id === referenceOutcome.id
                   ? {
                       ...object,
-                      location:
-                        effect?.type === 'select'
-                          ? 'selected'
-                          : (destination ?? 'bag'),
+                      label: referenceOutcome.label,
+                      location: referenceOutcome.location ?? object.location,
+                      detail: referenceOutcome.detail,
                     }
                   : object,
               ),
             }
-          : state.reference,
+          : evaluation.goal &&
+              !isMessage &&
+              evaluation.referentId &&
+              state.reference
+            ? {
+                ...state.reference,
+                indicatedId: evaluation.referentId,
+                knownIds: [
+                  ...new Set([
+                    ...state.reference.knownIds,
+                    evaluation.referentId,
+                  ]),
+                ],
+                objects: state.reference.objects.map((object) =>
+                  object.id === evaluation.referentId
+                    ? {
+                        ...object,
+                        location:
+                          effect?.type === 'select'
+                            ? 'selected'
+                            : (destination ?? 'bag'),
+                      }
+                    : object,
+                ),
+              }
+            : state.reference,
       feedback: evaluation.goal
         ? 'success'
         : !evaluation.inReadingFrame

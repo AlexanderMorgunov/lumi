@@ -1,5 +1,37 @@
 import type { EpisodeId } from './episodes';
 
+export const chapterThreeStops: readonly {
+  title: string;
+  topic: string;
+  ids: readonly EpisodeId[];
+}[] = [
+  {
+    title: 'Под стеклом',
+    topic: 'Описываем состояние · wet, dry',
+    ids: ['chapter-03-01'],
+  },
+  {
+    title: 'Две бирки',
+    topic: 'Прилагательное перед существительным · a new tag, an old tag',
+    ids: ['chapter-03-02'],
+  },
+  {
+    title: 'Зонт у двери',
+    topic: 'Один предмет рядом или дальше · this, that',
+    ids: ['chapter-03-03'],
+  },
+  {
+    title: 'Ящики к выходу',
+    topic: 'Предметы рядом или дальше · these, those',
+    ids: ['chapter-03-04'],
+  },
+  {
+    title: 'Твоя сумка',
+    topic: 'Принадлежность · my, your',
+    ids: ['chapter-03-05'],
+  },
+];
+
 export const chapterTwoStops: readonly {
   ids: readonly EpisodeId[];
   title: string;
@@ -182,7 +214,7 @@ export const journeyChapters = [
   },
   {
     title: 'Сады указателей',
-    topic: 'Принадлежность · my / your · have / has',
+    topic: 'Описание и принадлежность',
     description: 'Помогаем вернуть потерянные вещи их владельцам.',
     available: false,
   },

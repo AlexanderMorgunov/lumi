@@ -1,5 +1,6 @@
 import { episodes } from '../domain/episodes';
 import type { PuzzleState } from '../domain/puzzle';
+import type { LevelDefinition } from '../domain/levels';
 import { stationArt, stationIllustrations } from './station-illustrations';
 
 const texturePaths = new Map<string, string>([
@@ -12,6 +13,9 @@ const texturePaths = new Map<string, string>([
   ['lumi-emotes', 'art/lumi/lumi-emotes-v1.webp'],
   ['cat-emotes', 'art/lumi/cat-emotes-v1.webp'],
   ['station', 'art/station/station-v1.webp'],
+  ['greenhouse', 'art/garden/greenhouse-v1.webp'],
+  ['alley', 'art/garden/alley-v1.webp'],
+  ['paper-tag', 'art/garden/tag-v1.webp'],
   ['marta-emotes', 'art/station/marta-emotes-v1.webp'],
   ['tik-emotes', 'art/station/tik-emotes-v1.webp'],
   ['book', 'art/props/book-v1.webp'],
@@ -34,15 +38,21 @@ const propTextures = new Map([
   ['robots', 'robot'],
   ['books', 'book'],
   ['keys', 'brass-key'],
+  ['box', 'cargo-crate'],
+  ['bag', 'travel-bag'],
+  ['tag', 'paper-tag'],
 ]);
 
 export const propTexture = (noun: string) => propTextures.get(noun) ?? noun;
+export const sceneryTexture = (level: LevelDefinition) =>
+  level.setting ?? (level.message ? 'station' : 'room');
 
 export function roomTextures(room: PuzzleState): Set<string> {
   const keys = new Set(['forest', 'lumi', 'lumi-emotes']);
   const { episode, definition } = room;
   if (definition.message) {
-    keys.add('station').add('marta-emotes').add('tik-emotes');
+    keys.add(sceneryTexture(definition)).add('tik-emotes');
+    if (!definition.setting) keys.add('marta-emotes');
   } else {
     keys.add('room').add('foreground').add('cat-emotes');
     keys.add(episode === 'cat' ? 'cat-picture' : 'travel-bag');

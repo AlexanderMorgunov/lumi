@@ -1,6 +1,7 @@
 import { connectDayEnglish } from '@dayenglish/game-sdk';
 import type { GameSession } from '../game/session';
 import type { VocabularyAccess } from './vocabulary';
+import type { CheckpointAccess } from './checkpoints';
 
 export type PlatformConnection = ReturnType<typeof connectDayEnglish>;
 export type PlatformOptions = Parameters<typeof connectDayEnglish>[0];
@@ -33,6 +34,7 @@ export function attachDayEnglish(
   vocabulary?: VocabularyAccess,
   onWindow?: (control: GameWindowControl | null) => void,
   onExit?: (control: GameExitControl | null) => void,
+  checkpoints?: Pick<CheckpointAccess, 'start' | 'stop'>,
 ) {
   validateHostOrigin(options.hostOrigin);
   session.setPaused('platform', true);
@@ -83,6 +85,7 @@ export function attachDayEnglish(
     }
     if (type === 'closed') {
       active = false;
+      checkpoints?.stop();
       onWindow?.(null);
       onExit?.(null);
       vocabulary?.bind('closed');
@@ -108,36 +111,42 @@ export function attachDayEnglish(
         )
       )
         throw new Error('Invalid host context');
-      ready = true;
-      windowAvailable = context.capabilities.includes('view.window.v1');
-      if (windowAvailable) publishWindow(context.view?.expanded === true);
-      if (context.capabilities.includes('navigation.exit.v1')) {
-        onExit?.({
-          async requestExit() {
-            if (!active || hostPaused) throw new Error('unavailable');
-            await connection.request('navigation.exit', null, {
-              timeoutMs: 5000,
-            });
-          },
-        });
-      }
-      session.setView({ reducedMotion: context.reducedMotion === true });
-      vocabulary?.bind(
-        context.capabilities.includes('vocabulary.capture.v1')
-          ? 'ready'
-          : 'unavailable',
-        context.capabilities.includes('vocabulary.capture.v1')
-          ? (payload) => {
-              if (!active || hostPaused || session.getSnapshot().closed)
-                return Promise.reject(new Error('closed_or_paused'));
-              return connection.request('vocabulary.capture', payload);
-            }
-          : null,
-      );
-      session.setPaused('platform', hostPaused);
-      onStatus(
-        `DayEnglish подключён · SDK: ${context.capabilities.join(', ')}`,
-      );
+      const open = () => {
+        if (!active) return;
+        ready = true;
+        windowAvailable = context.capabilities.includes('view.window.v1');
+        if (windowAvailable) publishWindow(context.view?.expanded === true);
+        if (context.capabilities.includes('navigation.exit.v1')) {
+          onExit?.({
+            async requestExit() {
+              if (!active || hostPaused) throw new Error('unavailable');
+              await connection.request('navigation.exit', null, {
+                timeoutMs: 5000,
+              });
+            },
+          });
+        }
+        session.setView({ reducedMotion: context.reducedMotion === true });
+        vocabulary?.bind(
+          context.capabilities.includes('vocabulary.capture.v1')
+            ? 'ready'
+            : 'unavailable',
+          context.capabilities.includes('vocabulary.capture.v1')
+            ? (payload) => {
+                if (!active || hostPaused || session.getSnapshot().closed)
+                  return Promise.reject(new Error('closed_or_paused'));
+                return connection.request('vocabulary.capture', payload);
+              }
+            : null,
+        );
+        session.setPaused('platform', hostPaused);
+        onStatus(
+          `DayEnglish подключён · SDK: ${context.capabilities.join(', ')}`,
+        );
+      };
+      if (checkpoints && context.capabilities.includes('save.local.v1'))
+        return checkpoints.start(connection).then(open);
+      open();
     })
     .catch(() => {
       if (active) vocabulary?.bind('unavailable');
@@ -148,6 +157,7 @@ export function attachDayEnglish(
     });
   return () => {
     active = false;
+    checkpoints?.stop();
     onWindow?.(null);
     onExit?.(null);
     vocabulary?.bind('unavailable');

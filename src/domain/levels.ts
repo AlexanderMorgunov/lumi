@@ -8,9 +8,11 @@ import { stationObjectsLevel } from './station-objects';
 import { stationNextLevels } from './station-next';
 import { departureLevels } from './station-departure';
 import { finaleLevels } from './station-finale';
+import { gardenLevels } from './garden-chapter';
 
 export type Position = { x: number; y: number };
-export type DialogueSpeaker = 'cat' | 'tik' | 'marta' | 'lumi';
+export type DialogueSpeaker =
+  'cat' | 'tik' | 'marta' | 'lumi' | 'iva' | 'sana' | 'lev';
 // Physical identity is independent of text: two tiles may both say "a".
 export type Piece = Position &
   ({ id: string; kind: 'word'; word: string } | { id: string; kind: 'crate' });
@@ -21,6 +23,7 @@ export type ReferenceObject = {
   color?: 'green' | 'red';
   count?: 2;
   display?: 'card' | 'record';
+  detail?: 'drops' | 'wet-wheel' | 'wheel' | 'knot' | 'seam';
   // Captions stay in a separate text layer, never baked into artwork.
   caption?: string;
   // Illustrations on records are depictions, not people physically at the station.
@@ -42,6 +45,13 @@ export type LevelDefinition = {
   id: string;
   revision: number;
   continuation?: LevelDefinition;
+  setting?: 'greenhouse' | 'alley';
+  referenceOutcome?: {
+    id: string;
+    label: string;
+    location?: 'selected' | 'bag' | 'door';
+    detail?: ReferenceObject['detail'];
+  };
   carryReference?: boolean;
   message?: MessageContext;
   presentation?: {
@@ -56,6 +66,7 @@ export type LevelDefinition = {
     };
     rule: string;
     hint: string;
+    result?: string;
     destination: 'bag' | 'door' | 'register';
     continuationAction?: string;
   };
@@ -132,6 +143,7 @@ function introductory(episode: 'cat' | 'key' | 'apple'): LevelDefinition {
 }
 
 export const levels: Record<EpisodeId, LevelDefinition> = {
+  ...gardenLevels,
   ...finaleLevels,
   ...departureLevels,
   ...stationNextLevels,

@@ -7,6 +7,72 @@ export const articleNotes = {
 } as const;
 
 export const wordbook = {
+  wet: {
+    translation: 'мокрый',
+    pronunciation: '/wet/',
+    note: 'The key is wet — «Ключ мокрый».',
+    audioPending: true,
+  },
+  dry: {
+    translation: 'сухой',
+    pronunciation: '/draɪ/',
+    note: 'Dry boxes — «сухие ящики». Форма dry не меняется во множественном числе.',
+    audioPending: true,
+  },
+  tag: {
+    translation: 'бирка',
+    pronunciation: '/tæɡ/',
+    note: 'An old tag — «старая бирка».',
+    audioPending: true,
+  },
+  new: {
+    translation: 'новый',
+    pronunciation: '/njuː/',
+    note: 'A new tag — «новая бирка». New начинается с согласного звука.',
+    audioPending: true,
+  },
+  this: {
+    translation: 'этот, эта, это',
+    pronunciation: '/ðɪs/',
+    note: 'This umbrella — один зонт рядом с говорящим.',
+    audioPending: true,
+  },
+  that: {
+    translation: 'тот, та, то',
+    pronunciation: '/ðæt/',
+    note: 'That umbrella — один зонт дальше от говорящего.',
+    audioPending: true,
+  },
+  these: {
+    translation: 'эти',
+    pronunciation: '/ðiːz/',
+    note: 'These boxes — несколько ящиков рядом с говорящим.',
+    audioPending: true,
+  },
+  those: {
+    translation: 'те',
+    pronunciation: '/ðəʊz/',
+    note: 'Those boxes — несколько ящиков дальше от говорящего.',
+    audioPending: true,
+  },
+  my: {
+    translation: 'мой, моя, моё, мои',
+    pronunciation: '/maɪ/',
+    note: 'My bag — сумка того, кто говорит.',
+    audioPending: true,
+  },
+  your: {
+    translation: 'твой, ваш',
+    pronunciation: '/jɔː/',
+    note: 'Your bag — сумка того, к кому обращаются.',
+    audioPending: true,
+  },
+  bag: {
+    translation: 'сумка',
+    pronunciation: '/bæɡ/',
+    note: 'A bag — «сумка», my bag — «моя сумка».',
+    audioPending: true,
+  },
   Tik: {
     translation: 'Тик — имя почтового робота',
     pronunciation: '/tɪk/',

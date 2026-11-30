@@ -24,6 +24,9 @@ export function catVoiceClip(
 ) {
   const line = dialogueVoiceLine(room, conversation, index);
   if (!line) return undefined;
+  // The original station recording says the gardens are still closed.
+  if (line.id === 'chapter-02-20-together-feedback-rollcall-context')
+    return undefined;
   if (room.definition.message) {
     const clips: readonly ((typeof manifest.clips)[number] & {
       speaker: string;

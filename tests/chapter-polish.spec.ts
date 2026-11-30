@@ -92,11 +92,13 @@ test('landscape road exposes twelve lanterns and explains locked chapters', asyn
   ).toBeDisabled();
   await page.getByRole('button', { name: 'Закрыть описание эпизода' }).click();
   await page.getByLabel('Глава путешествия').selectOption('1');
-  await expect(
-    page.getByText('Путь откроется после финала мастерской'),
-  ).toBeVisible();
   await page.getByRole('button', { name: /^Эпизод 1: Имя на бирке/ }).click();
   await expect(page.locator('.journey-topic')).toContainText(/I.*am/);
+  await expect(
+    page.getByText(
+      /Заверши финальный эпизод мастерской.*откроется дорога к станции/,
+    ),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Эпизод пока закрыт' }),
   ).toBeDisabled();

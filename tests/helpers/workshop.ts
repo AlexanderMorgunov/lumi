@@ -13,6 +13,9 @@ export async function finishTalk(page: Page, action: string) {
       .getByRole('button', { name: 'Дальше', exact: true })
       .click();
   await talk(page).getByRole('button', { name: action, exact: true }).click();
+  await expect(field(page)).toHaveAttribute('data-scene-state', 'ready', {
+    timeout: 15000,
+  });
 }
 export async function unlockEgg(page: Page) {
   await page.goto('/');

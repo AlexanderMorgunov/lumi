@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
 import type { Direction, Position } from '../domain/puzzle';
 import { episodes } from '../domain/episodes';
-import { loadSceneImage, propTexture, roomTextures } from './scene-assets';
+import {
+  loadSceneImage,
+  propTexture,
+  roomTextures,
+  sceneryTexture,
+} from './scene-assets';
 import { boardGeometry, cellCenter } from './board-geometry';
 import type { GameSession } from './session';
 import { lumiBaselines } from './lumi-atlas';
@@ -184,7 +189,7 @@ export function createGame(
         .image(600, 400, 'forest')
         .setDisplaySize(1200, 800)
         .setDepth(0);
-      const scenery = addImage(600, 400, level.message ? 'station' : 'room')
+      const scenery = addImage(600, 400, sceneryTexture(level))
         .setDisplaySize(1200, 800)
         .setDepth(10);
       for (const name of ['lumi-emotes', 'cat-emotes'] as const) {
@@ -645,6 +650,7 @@ export function createGame(
         .ellipse(1007, 176, 12, 23, 0xffedab, 0.95)
         .setDepth(12)
         .setVisible(false);
+      const propDetails = this.add.graphics().setDepth(35);
       let animation: Phaser.Tweens.Tween | undefined;
       let clock = 0,
         quietSince = 0,
@@ -692,7 +698,8 @@ export function createGame(
         const snapshot = session.getSnapshot();
         const state = snapshot.room;
         const station = Boolean(state.definition.message);
-        marta.setVisible(station);
+        const garden = state.definition.setting;
+        marta.setVisible(station && !garden);
 
         parent.dataset.martaVisible = String(marta.visible);
         backdrop.setTint(station ? 0x244250 : 0xffffff);
@@ -703,24 +710,23 @@ export function createGame(
           Boolean(state.definition.message?.intent.endsWith('-recipient'));
         const tags =
           descriptions && state.definition.message
-            ? Object.entries(state.definition.message.people).map(
-                ([id, person]) => {
-                  const message = state.messages.find(
-                    (item) =>
-                      (item.subject ??
-                        (/^You(?: |'re )/.test(item.text)
-                          ? item.recipient
-                          : item.speaker)) === id,
-                  );
-                  const description = message?.text.replace(
-                    /^(I am|You are|He is|She is|I'm|You're|He's|She's) /,
-                    '',
-                  );
-                  return description && description !== person.name
-                    ? `${person.name}: ${description}`
-                    : person.name;
-                },
-              )
+            ? (['lumi', 'marta', 'tik'] as const).map((id) => {
+                const person = state.definition.message!.people[id];
+                const message = state.messages.find(
+                  (item) =>
+                    (item.subject ??
+                      (/^You(?: |'re )/.test(item.text)
+                        ? item.recipient
+                        : item.speaker)) === id,
+                );
+                const description = message?.text.replace(
+                  /^(I am|You are|He is|She is|I'm|You're|He's|She's) /,
+                  '',
+                );
+                return description && description !== person.name
+                  ? `${person.name}: ${description}`
+                  : person.name;
+              })
             : state.messages.map((message) =>
                 message.text.replace(/^(I am|I'm) /, ''),
               );
@@ -729,6 +735,7 @@ export function createGame(
           .setText(tags.join(descriptions ? '\n' : '   ·   '))
           .setVisible(
             station &&
+              !garden &&
               state.definition.message?.intent !== 'describe-object' &&
               state.definition.message?.intent !== 'label-group' &&
               state.definition.message?.intent !== 'exchange' &&
@@ -736,12 +743,13 @@ export function createGame(
           );
         const stationLit =
           station &&
+          !garden &&
           (state.messages.length >= 2 ||
             snapshot.completedEpisodes.includes('chapter-02-01'));
         stationLight.setVisible(stationLit);
         stationFlame.setVisible(stationLit);
         scenery
-          .setTexture(station ? 'station' : 'room')
+          .setTexture(sceneryTexture(state.definition))
           .setDisplaySize(1200, 800);
         cat.setVisible(!station);
         if (state.definition !== lastDefinition) {
@@ -753,6 +761,7 @@ export function createGame(
           rebuildPieces();
         }
         grid.setVisible(snapshot.view.grid);
+        parent.dataset.setting = garden ?? (station ? 'station' : 'workshop');
         parent.dataset.levelId = state.definition.id;
         parent.dataset.stage = String(state.stage);
         beacon.setVisible(snapshot.view.beacon);
@@ -857,6 +866,7 @@ export function createGame(
             ),
         );
         childSprites.length = 0;
+        propDetails.clear();
         parent.dataset.recordIllustrations = '';
         contextSprites.forEach((sprite) =>
           sprite.setVisible(false).setOrigin(0.5).setAngle(0).clearTint(),
@@ -977,6 +987,39 @@ export function createGame(
               )
               .setAngle(texture === 'brass-key' ? -40 : 0)
               .setVisible(true);
+            if (object.id === 'old-tags' || object.id === 'far-boxes')
+              sprite.setTint(0xb9af8e);
+            if (object.detail === 'drops' || object.detail === 'wet-wheel') {
+              propDetails.fillStyle(0xb9e3ee, 0.95);
+              for (const [dx, dy] of [
+                [-22, 26],
+                [16, 31],
+                [27, 13],
+              ] as const)
+                propDetails.fillEllipse(pos.x + dx, pos.y + dy, 5, 10);
+            }
+            if (object.detail === 'wheel' || object.detail === 'wet-wheel') {
+              const x = pos.x + 3;
+              const y = pos.y + 12;
+              propDetails.fillStyle(0x3e3021, 0.95).fillCircle(x, y, 9);
+              propDetails.lineStyle(1.5, 0xffdf9a).strokeCircle(x, y, 7);
+              propDetails.lineBetween(x - 6, y, x + 6, y);
+              propDetails.lineBetween(x, y - 6, x, y + 6);
+            }
+            if (object.detail === 'knot')
+              propDetails
+                .fillStyle(0xf0c383)
+                .fillCircle(pos.x + 16, pos.y + 26, 5);
+            if (object.detail === 'seam') {
+              propDetails.lineStyle(2, 0xffcd88);
+              for (const dx of [-9, -3, 3, 9])
+                propDetails.lineBetween(
+                  pos.x + dx,
+                  pos.y + 14,
+                  pos.x + dx + 3,
+                  pos.y + 11,
+                );
+            }
             if (object.count === 2)
               contextSprites[index * 2 + 1]!.setTexture(texture)
                 .setDisplaySize(size, size)
@@ -1125,9 +1168,10 @@ export function createGame(
           );
           // Feet stay planted. Only the upper silhouette gently breathes.
           const breath = animated ? Math.sin(clock / 850) : 0;
-          marta
-            .setFrame(String(martaFrame))
-            .setDisplaySize(230, 230 + breath * 1.4);
+          if (!state.definition.setting)
+            marta
+              .setFrame(String(martaFrame))
+              .setDisplaySize(230, 230 + breath * 1.4);
           waitingRobot
             .setTexture('tik-emotes', String(tikFrame))
             .setOrigin(0.5, 0.945)

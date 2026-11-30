@@ -148,7 +148,9 @@ export function dialogueStory(
               : room.definition.message.exchange?.act === 'short-answer'
                 ? 'Собрать ответ'
                 : 'Собрать сообщение'
-          : 'На станцию'
+          : room.definition.setting
+            ? 'Вернуться к полю'
+            : 'На станцию'
         : conversation === 'task'
           ? 'Начать просьбу'
           : 'В мастерскую',

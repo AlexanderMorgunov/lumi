@@ -2114,7 +2114,6 @@ details p {
   }
   .workshop:not(.conversing) .reference-captions {
     margin-top: 0;
-    font-size: 0.75rem;
   }
   .workshop:not(.conversing) .landscape-board-space {
     display: block;

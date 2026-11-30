@@ -1,7 +1,7 @@
 import type { LevelDefinition } from './levels';
 import { stationLesson, group, type StationLesson } from './station-next';
 import type { ExchangeContext, Member } from './station-exchange';
-import type { ParticipantId } from './station-chapter';
+import type { StationParticipantId } from './station-chapter';
 
 export const departureEpisodes = {
   'chapter-02-11': {
@@ -67,8 +67,8 @@ type ExchangeLesson = {
   words: readonly string[];
   alternatives: readonly (readonly string[])[];
   shortcuts?: readonly string[];
-  speaker: ParticipantId;
-  recipient: ParticipantId;
+  speaker: StationParticipantId;
+  recipient: StationParticipantId;
   focus: readonly Member[];
   label: string;
   audience?: readonly Member[];

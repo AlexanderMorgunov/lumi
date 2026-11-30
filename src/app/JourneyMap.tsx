@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   chapterOneStops,
+  chapterThreeStops,
   chapterTwoStops,
   journeyChapters,
   stopStatus,
@@ -66,6 +67,14 @@ const stationAnchors = [
   [29, 36, 16, 39],
   [57, 20, 30, 34],
   [65, 23, 52, 34],
+] as const;
+
+const gardenAnchors = [
+  [13, 82, 22, 83],
+  [30, 74, 61, 73],
+  [49, 65, 34, 59],
+  [68, 55, 73, 49],
+  [85, 45, 48, 38],
 ] as const;
 const drops = Array.from(
   { length: 42 },
@@ -154,26 +163,32 @@ export function JourneyMap({
   fromTitle?: boolean;
 }) {
   const [chapter, setChapter] = useState(
-    snapshot.room.definition.message ? 1 : 0,
+    snapshot.room.definition.setting
+      ? 2
+      : snapshot.room.definition.message
+        ? 1
+        : 0,
   );
-  const current = (chapter === 1 ? chapterTwoStops : chapterOneStops).findIndex(
-    (stop) => stop.ids.includes(snapshot.room.episode),
+  const garden = chapter === 2;
+  const station = chapter === 1;
+  const stops = garden
+    ? chapterThreeStops
+    : station
+      ? chapterTwoStops
+      : chapterOneStops;
+  const current = stops.findIndex((stop) =>
+    stop.ids.includes(snapshot.room.episode),
   );
   const [selected, setSelected] = useState<number | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const location = journeyChapters[chapter]!;
-  const stop =
-    selected === null
-      ? null
-      : chapter === 1
-        ? chapterTwoStops[selected]!
-        : chapterOneStops[selected]!;
+  const stop = selected === null ? null : stops[selected];
   const status = stop
     ? stopStatus(stop, snapshot.unlockedEpisodes, snapshot.completedEpisodes)
     : null;
   const playable =
     stop?.ids.filter((id) => snapshot.unlockedEpisodes.includes(id)) ?? [];
-  const completed = chapterOneStops.filter(
+  const completed = stops.filter(
     (item) =>
       stopStatus(
         item,
@@ -226,24 +241,40 @@ export function JourneyMap({
           {fromTitle ? 'В главное меню' : 'Вернуться к игре'}
         </button>
       </header>
-      {chapter === 1 ? (
-        <div className="station-map" aria-label="Эпизоды второй главы">
+      {station || garden ? (
+        <div
+          className={`station-map${garden ? ' garden-map' : ''}`}
+          aria-label={garden ? 'Эпизоды третьей главы' : 'Эпизоды второй главы'}
+        >
+          {garden && (
+            <img
+              className="garden-map-art"
+              src={`${import.meta.env.BASE_URL}art/garden/alley-v1.webp`}
+              alt=""
+            />
+          )}
           <div className="rain-layer" aria-hidden="true">
             {drops.map((style, i) => (
               <i key={i} style={style} />
             ))}
           </div>
           <div className="station-map-title">
-            <span className="eyebrow">ГЛАВА II</span>
-            <h3>Станция встреч</h3>
+            <span className="eyebrow">ГЛАВА {garden ? 'III' : 'II'}</span>
+            <h3>{location.title}</h3>
             <p>
-              {snapshot.unlockedEpisodes.includes('chapter-02-01')
-                ? 'Группы, готовность и первые вопросы'
-                : 'Путь откроется после финала мастерской'}
+              {garden
+                ? snapshot.unlockedEpisodes.includes('chapter-03-01')
+                  ? 'От теплицы к центральной аллее'
+                  : 'Путь откроется после финала станции'
+                : snapshot.unlockedEpisodes.includes('chapter-02-01')
+                  ? 'Группы, готовность и первые вопросы'
+                  : 'Путь откроется после финала мастерской'}
             </p>
           </div>
-          {chapterTwoStops.map((item, i) => {
-            const [x, y, px, py] = stationAnchors[i]!;
+          {stops.map((item, i) => {
+            const [x, y, px, py] = (garden ? gardenAnchors : stationAnchors)[
+              i
+            ]!;
             const state = stopStatus(
               item,
               snapshot.unlockedEpisodes,
@@ -355,11 +386,13 @@ export function JourneyMap({
       )}
       <footer className="overview-footer">
         <p>
-          {chapter === 1
-            ? `${chapterTwoStops.filter((item) => item.ids.every((id) => snapshot.completedEpisodes.includes(id))).length} из ${chapterTwoStops.length} эпизодов завершено · следующая глава готовится`
-            : location.available
-              ? `${completed} из 12 эпизодов завершено`
-              : 'Задания главы ещё готовятся'}
+          {garden
+            ? `${completed} из ${stops.length} доступных эпизодов завершено`
+            : station
+              ? `${completed} из ${stops.length} эпизодов завершено`
+              : location.available
+                ? `${completed} из 12 эпизодов завершено`
+                : 'Задания главы ещё готовятся'}
         </p>
         <p className="overview-tip">Нажми фонарь — узнай тему</p>
         {chapter === 0 && current >= 0 && (
@@ -377,8 +410,8 @@ export function JourneyMap({
         <EpisodePreview onClose={() => setSelected(null)}>
           <div className="preview-heading">
             <p>
-              {chapter === 1
-                ? `ГЛАВА II · ЭПИЗОД ${selected + 1}`
+              {station || garden
+                ? `ГЛАВА ${garden ? 'III' : 'II'} · ЭПИЗОД ${selected + 1}`
                 : `ЭПИЗОД ${selected + 1} / 12`}
             </p>
             <button
@@ -394,9 +427,11 @@ export function JourneyMap({
           <p className="journey-topic">{stop.topic}</p>
           <p className="road-state">
             {status === 'locked'
-              ? chapter === 1 && selected === 0
-                ? 'Заверши финальный эпизод мастерской и объясни выбор артиклей — откроется дорога к станции.'
-                : 'Пока погас. Откроется после предыдущего эпизода и объяснения смысла.'
+              ? garden && selected === 0
+                ? 'Заверши Станцию встреч, чтобы отправиться в сады.'
+                : station && selected === 0
+                  ? 'Заверши финальный эпизод мастерской и объясни выбор артиклей — откроется дорога к станции.'
+                  : 'Пока погас. Откроется после предыдущего эпизода и объяснения смысла.'
               : status === 'completed'
                 ? '✦ Фонарь зажжён. Можно вернуться и повторить.'
                 : selected === current
@@ -472,8 +507,8 @@ export function JourneyMap({
             фонаря. Нажми любой фонарь, чтобы посмотреть тему.
           </p>
           <p>
-            В этой версии прогресс хранится до перезагрузки страницы. Просмотр
-            карты не меняет расстановку слов.
+            В DayEnglish контрольные точки позволяют продолжить путешествие. При
+            самостоятельном запуске прогресс хранится до перезагрузки.
           </p>
         </EpisodePreview>
       )}

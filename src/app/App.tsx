@@ -15,6 +15,7 @@ import { PanelHeader } from './PanelHeader';
 import { PauseMenu } from './PauseMenu';
 import { ChapterArrival } from './ChapterArrival';
 import { createVocabularyAccess } from '../platform/vocabulary';
+import { createCheckpointAccess } from '../platform/checkpoints';
 import { createGameAudio } from '../game/audio';
 import { createGameEffects } from '../game/game-effects';
 import { createGameMusic } from '../game/game-music';
@@ -24,7 +25,11 @@ import { CatDialogue, type Conversation } from './CatDialogue';
 import { dialogueSpeaker } from '../domain/dialogue';
 import { LumiPortrait, Prologue } from './Prologue';
 import { platformSettings } from './platform-settings';
-import { episodes, nextEpisodes, type EpisodeId } from '../domain/episodes';
+import {
+  episodes,
+  nextJourneyEpisode,
+  type EpisodeId,
+} from '../domain/episodes';
 import { exchangeStatus, exchangeText } from '../domain/station-exchange';
 import {
   feedbackText,
@@ -146,22 +151,40 @@ export function App({
     usesMobileDialogue,
   );
   const dialogueSceneShown = dialogueScenePreference ?? mobileDialogue;
+  const [resumeRoad, setResumeRoad] = useState(false);
+  const [checkpointMessage, setCheckpointMessage] = useState('');
+  const [checkpointLoading, setCheckpointLoading] = useState(
+    Boolean(settings.options),
+  );
+  const [checkpoints] = useState(() =>
+    createCheckpointAccess((progress) => {
+      session.restoreCheckpoint(progress);
+      setEntered(true);
+      setWalking(progress.resume.walking);
+      setConversation(progress.resume.conversation);
+      setLine(progress.resume.line);
+      setResumeRoad(progress.resume.screen === 'station-road');
+    }, setCheckpointMessage),
+  );
   const [rotationHint, setRotationHint] = useState(true);
   const [hostControlMessage, setHostControlMessage] = useState('');
   const [status, setStatus] = useState(settings.status);
   const [hidden, setHidden] = useState(document.hidden);
   const [toast, setToast] = useState('');
+  const garden = state.room.definition.setting;
   useEffect(() => {
     music.setTrack(
       screen === 'prologue'
         ? null
         : screen === 'title' || panel === 'journey'
           ? 'menu'
-          : screen === 'station-road' || state.room.definition.message
-            ? 'station'
-            : 'workshop',
+          : garden
+            ? null
+            : screen === 'station-road' || state.room.definition.message
+              ? 'station'
+              : 'workshop',
     );
-  }, [music, screen, panel, state.room.definition.message]);
+  }, [music, screen, panel, state.room.definition.message, garden]);
   useEffect(
     () => music.setBlocked(hidden || state.externallyPaused || state.closed),
     [music, hidden, state.externallyPaused, state.closed],
@@ -184,6 +207,7 @@ export function App({
     music.unlock();
   }
   const room = state.room;
+  const nextEpisode = nextJourneyEpisode(room.episode);
   const catClip = catVoiceClip(room, conversation, line);
   const catPlaybackId = `${catClip?.id ?? ''}:${room.explanations.length}`;
   const catSuspended =
@@ -272,13 +296,38 @@ export function App({
     return attachDayEnglish(
       session,
       settings.options,
-      setStatus,
+      (status) => {
+        setStatus(status);
+        setCheckpointLoading(false);
+      },
       undefined,
       vocabulary,
       setWindowControl,
       setExitControl,
+      checkpoints,
     );
-  }, [session, settings, vocabulary]);
+  }, [session, settings, vocabulary, checkpoints]);
+  useEffect(() => {
+    if (
+      !entered ||
+      state.closed ||
+      (screen !== 'workshop' && screen !== 'station-road')
+    )
+      return;
+    const progress = session.checkpoint();
+    if (progress)
+      checkpoints.record(progress, { screen, walking, conversation, line });
+  }, [
+    checkpoints,
+    session,
+    state.room,
+    state.closed,
+    entered,
+    screen,
+    walking,
+    conversation,
+    line,
+  ]);
   useEffect(() => {
     session.setView({ beacon: walking });
   }, [walking, session]);
@@ -365,6 +414,7 @@ export function App({
   );
 
   function enterWorkshop() {
+    if (checkpointLoading) return;
     setScreen('workshop');
     if (!entered) {
       setEntered(true);
@@ -509,9 +559,9 @@ export function App({
           : 'off'
       }
     >
-      {hostControlMessage && (
+      {(hostControlMessage || checkpointMessage) && (
         <p className="game-window-error" role="status">
-          {hostControlMessage}
+          {hostControlMessage || checkpointMessage}
         </p>
       )}
       {entered && (
@@ -519,9 +569,11 @@ export function App({
           className={`workshop ${conversation ? 'conversing' : ''} ${conversation && mobileDialogue ? 'mobile-dialogue' : ''} ${screen !== 'workshop' ? 'concealed' : ''}`}
           inert={screen !== 'workshop'}
           aria-label={
-            room.definition.message
-              ? 'Головоломка на станции'
-              : 'Головоломка в мастерской'
+            garden
+              ? 'Головоломка в садах'
+              : room.definition.message
+                ? 'Головоломка на станции'
+                : 'Головоломка в мастерской'
           }
           data-episode={room.episode}
           data-dialogue-scene={conversation ? dialogueSceneShown : undefined}
@@ -547,7 +599,7 @@ export function App({
           <header className="hud-top">
             <div className="location">
               <span className="chapter-mark" aria-hidden="true">
-                {room.definition.message ? 'II' : 'I'}
+                {garden ? 'III' : room.definition.message ? 'II' : 'I'}
               </span>
               <div>
                 <span className="eyebrow">ДОРОГА ОГНЕЙ</span>
@@ -625,34 +677,38 @@ export function App({
                   room.definition.message.intent,
                 )) && (
                 <small>
-                  {room.definition.message.exchange
-                    ? exchangeStatus(
-                        room.definition.message.exchange,
-                        room.completed,
-                      )
-                    : room.definition.message.intent === 'label-group'
-                      ? `В записи: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'нет выбранной записи'}${room.completed ? ' · подписано' : ''}`
-                      : room.definition.message.intent === 'describe-object'
-                        ? `О чём: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'предмет под указателем'}${room.completed ? ' · записано' : ''}`
-                        : room.definition.message.subject
-                          ? `О ком: ${room.definition.message.people[room.definition.message.subject].label}${room.completed ? ' · записано' : ''}`
-                          : room.completed
-                            ? room.definition.message.intent.endsWith(
-                                '-recipient',
-                              )
-                              ? 'Обращение записано'
-                              : room.definition.message.intent ===
-                                  'describe-self'
-                                ? 'Описание записано'
-                                : 'Имя записано на бирке'
-                            : room.definition.message.intent.endsWith(
+                  {garden
+                    ? (room.completed &&
+                        room.definition.presentation?.result) ||
+                      room.definition.presentation?.quest
+                    : room.definition.message.exchange
+                      ? exchangeStatus(
+                          room.definition.message.exchange,
+                          room.completed,
+                        )
+                      : room.definition.message.intent === 'label-group'
+                        ? `В записи: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'нет выбранной записи'}${room.completed ? ' · подписано' : ''}`
+                        : room.definition.message.intent === 'describe-object'
+                          ? `О чём: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'предмет под указателем'}${room.completed ? ' · записано' : ''}`
+                          : room.definition.message.subject
+                            ? `О ком: ${room.definition.message.people[room.definition.message.subject].label}${room.completed ? ' · записано' : ''}`
+                            : room.completed
+                              ? room.definition.message.intent.endsWith(
                                   '-recipient',
                                 )
-                              ? 'Обратиться к собеседнику'
-                              : room.definition.message.intent ===
-                                  'describe-self'
-                                ? 'Назвать вид, а не имя'
-                                : 'Назвать имя автора'}
+                                ? 'Обращение записано'
+                                : room.definition.message.intent ===
+                                    'describe-self'
+                                  ? 'Описание записано'
+                                  : 'Имя записано на бирке'
+                              : room.definition.message.intent.endsWith(
+                                    '-recipient',
+                                  )
+                                ? 'Обратиться к собеседнику'
+                                : room.definition.message.intent ===
+                                    'describe-self'
+                                  ? 'Назвать вид, а не имя'
+                                  : 'Назвать имя автора'}
                 </small>
               )}
               {!conversation && room.reference && (
@@ -799,6 +855,10 @@ export function App({
             <CatDialogue
               key={`${room.definition.id}-${conversation}`}
               room={room}
+              nextEpisodeAvailable={
+                nextEpisode !== null &&
+                state.unlockedEpisodes.includes(nextEpisode)
+              }
               onNextEpisode={() => {
                 if (room.definition.continuation) {
                   if (session.continueEpisode()) {
@@ -807,11 +867,7 @@ export function App({
                   }
                   return;
                 }
-                const next =
-                  room.episode === 'chapterFinale'
-                    ? 'chapter-02-01'
-                    : nextEpisodes[room.episode];
-                if (next) visitEpisode(next);
+                if (nextEpisode) visitEpisode(nextEpisode);
               }}
               onExplain={session.explain}
               onSpeak={speakWord}
@@ -939,7 +995,16 @@ export function App({
             <LumiPortrait />
             <div className="title-actions">
               {entered && (
-                <button className="primary" onClick={enterWorkshop}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (resumeRoad) {
+                      setResumeRoad(false);
+                      setScreen('station-road');
+                    } else enterWorkshop();
+                  }}
+                  disabled={checkpointLoading}
+                >
                   Продолжить путешествие
                 </button>
               )}
@@ -947,14 +1012,23 @@ export function App({
                 ref={titleMapButton}
                 className={entered ? '' : 'primary'}
                 onClick={() => setPanel('journey')}
+                disabled={checkpointLoading}
               >
                 Карта фонарей · главы и эпизоды
               </button>
-              <button className="quiet" onClick={() => setScreen('prologue')}>
+              <button
+                className="quiet"
+                onClick={() => setScreen('prologue')}
+                disabled={checkpointLoading}
+              >
                 {entered ? 'Пересмотреть пролог' : 'Начать путешествие'}
               </button>
               {!entered && (
-                <button className="quiet" onClick={enterWorkshop}>
+                <button
+                  className="quiet"
+                  onClick={enterWorkshop}
+                  disabled={checkpointLoading}
+                >
                   Сразу в мастерскую
                 </button>
               )}
