@@ -3,11 +3,123 @@ import {
   createPuzzle,
   evaluatePhrase,
   feedbackText,
+  grabTargets,
   readPhrase,
   reducePuzzle,
   type PuzzleState,
   type Direction,
 } from './puzzle';
+
+describe('word grab', () => {
+  const start = createPuzzle('choiceKey');
+  const move = (state: PuzzleState, direction: Direction) =>
+    reducePuzzle(state, { type: 'move', direction });
+  const atTop: PuzzleState = {
+    ...start,
+    x: 3,
+    y: 1,
+    facing: 'up',
+    pieces: start.pieces.map((piece) => {
+      if (piece.id === 'an') return { ...piece, x: 3, y: 0 };
+      if (piece.id === 'key') return { ...piece, x: 4, y: 0 };
+      return piece;
+    }),
+  };
+
+  it('moves sideways off a wall and then permits movement forward and to both sides', () => {
+    const grabbed = reducePuzzle(atTop, { type: 'grab' });
+    expect(grabbed.grab).toEqual({ wordId: 'an' });
+    expect(grabTargets(grabbed).map(({ direction }) => direction)).toEqual([
+      'down',
+      'left',
+    ]);
+    expect(move(grabbed, 'up')).toMatchObject({
+      feedback: 'grab-wall',
+      pieces: grabbed.pieces,
+      moves: 0,
+      history: [],
+    });
+    expect(move(grabbed, 'right')).toMatchObject({
+      feedback: 'grab-obstacle',
+      pieces: grabbed.pieces,
+      moves: 0,
+      history: [],
+    });
+    const sideways = move(grabbed, 'left');
+    expect(sideways).toMatchObject({
+      x: 2,
+      y: 1,
+      facing: 'up',
+      grab: grabbed.grab,
+      moves: 1,
+    });
+    expect(sideways.pieces.find(({ id }) => id === 'an')).toMatchObject({
+      x: 2,
+      y: 0,
+    });
+
+    const lower = move(move(grabbed, 'down'), 'down');
+    expect(grabTargets(lower).map(({ direction }) => direction)).toEqual([
+      'up',
+      'left',
+      'right',
+    ]);
+    const forward = move(lower, 'up');
+    expect(forward).toMatchObject({ x: 3, y: 2, facing: 'up', moves: 3 });
+    expect(forward.pieces.find(({ id }) => id === 'an')).toMatchObject({
+      x: 3,
+      y: 1,
+    });
+    expect(reducePuzzle(forward, { type: 'undo' })).toMatchObject({
+      x: lower.x,
+      y: lower.y,
+      pieces: lower.pieces,
+      moves: lower.moves,
+      grab: null,
+    });
+    expect(reducePuzzle(lower, { type: 'apply' }).grab).toBeNull();
+  });
+
+  it('chooses a side word by direction without moving or grabbing a crate', () => {
+    const ready: PuzzleState = {
+      ...atTop,
+      facing: 'down',
+      pieces: [
+        ...atTop.pieces.map((piece) =>
+          piece.id === 'key' ? { ...piece, y: 1 } : piece,
+        ),
+        { id: 'crate', kind: 'crate', x: 2, y: 1 },
+      ],
+    };
+    const choosing = reducePuzzle(ready, { type: 'grab' });
+    expect(choosing.grab).toBe('choose');
+    expect(grabTargets(choosing).map(({ direction }) => direction)).toEqual([
+      'up',
+      'right',
+    ]);
+    expect(move(choosing, 'left')).toBe(choosing);
+    const holding = move(choosing, 'right');
+    expect(holding).toMatchObject({
+      x: ready.x,
+      y: ready.y,
+      facing: 'right',
+      grab: { wordId: 'key' },
+      moves: 0,
+      history: [],
+    });
+    expect(move(holding, 'left')).toMatchObject({
+      feedback: 'grab-obstacle',
+      pieces: ready.pieces,
+      x: ready.x,
+      y: ready.y,
+    });
+    expect(reducePuzzle(holding, { type: 'grab' }).grab).toBeNull();
+    expect(reducePuzzle(start, { type: 'grab' })).toMatchObject({
+      facing: 'up',
+      grab: { wordId: 'key' },
+    });
+  });
+});
 
 describe('Marta’s first request', () => {
   it('pushes the word physically, then delivers an existing card on apply', () => {

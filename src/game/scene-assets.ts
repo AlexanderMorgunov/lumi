@@ -8,6 +8,7 @@ const texturePaths = new Map<string, string>([
   ['foreground', 'art/lantern-and-moss/foreground-v1.webp'],
   ['brass-key', 'art/lantern-and-moss/key-v1.webp'],
   ['lumi', 'art/lumi/lumi-v1.webp'],
+  ['lumi-grab', 'art/lumi/lumi-grab-v1.webp'],
   ['cat-picture', 'art/lumi/cat-v1.webp'],
   ['lumi-emotes', 'art/lumi/lumi-emotes-v1.webp'],
   ['cat-emotes', 'art/lumi/cat-emotes-v1.webp'],
@@ -39,7 +40,7 @@ const propTextures = new Map([
 export const propTexture = (noun: string) => propTextures.get(noun) ?? noun;
 
 export function roomTextures(room: PuzzleState): Set<string> {
-  const keys = new Set(['forest', 'lumi', 'lumi-emotes']);
+  const keys = new Set(['forest', 'lumi', 'lumi-emotes', 'lumi-grab']);
   const { episode, definition } = room;
   if (definition.message) {
     keys.add('station').add('marta-emotes').add('tik-emotes');

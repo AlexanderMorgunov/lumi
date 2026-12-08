@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
-import type { Direction, Position } from '../domain/puzzle';
+import {
+  grabTargets,
+  type Direction,
+  type Position,
+  type PuzzleState,
+} from '../domain/puzzle';
 import { episodes } from '../domain/episodes';
 import { loadSceneImage, propTexture, roomTextures } from './scene-assets';
 import { boardGeometry, cellCenter } from './board-geometry';
@@ -22,6 +27,14 @@ export type WordTarget = {
   height: number;
 };
 const rows: Record<Direction, number> = { down: 0, left: 1, right: 2, up: 3 };
+const gripFrameSize = 192;
+const gripRaiseDuration = 150;
+const gloveContact: Record<Direction, Position> = {
+  up: { x: 0.5, y: 0.09 },
+  down: { x: 0.5, y: 0.64 },
+  left: { x: 0.13, y: 0.5 },
+  right: { x: 0.86, y: 0.5 },
+};
 
 export function createGame(
   parent: HTMLElement,
@@ -180,6 +193,18 @@ export function createGame(
             Math.floor(((row + 1) * source.height) / 4) - y,
           );
         }
+      const gripTexture = this.textures.get('lumi-grab');
+      if (!gripTexture.has('0-0'))
+        for (const column of Object.values(rows))
+          for (const phase of [0, 1])
+            gripTexture.add(
+              `${column}-${phase}`,
+              0,
+              column * gripFrameSize,
+              phase * gripFrameSize,
+              gripFrameSize,
+              gripFrameSize,
+            );
       const backdrop = this.add
         .image(600, 400, 'forest')
         .setDisplaySize(1200, 800)
@@ -340,6 +365,7 @@ export function createGame(
       const grid = this.add.graphics().setDepth(15);
       const frame = this.add.graphics().setDepth(16);
       const frameGlow = this.add.graphics().setDepth(18);
+      const gripGlow = this.add.graphics().setDepth(19);
       const frameLabel = this.add
         .text(0, 0, '', {
           fontFamily: 'system-ui',
@@ -442,9 +468,11 @@ export function createGame(
       };
       rebuildBoard();
       const pieceObjects = new Map<string, Phaser.GameObjects.Container>();
+      const wordBodies = new Map<string, Phaser.GameObjects.Rectangle>();
       const rebuildPieces = () => {
         for (const object of pieceObjects.values()) object.destroy(true);
         pieceObjects.clear();
+        wordBodies.clear();
         for (const piece of session.getSnapshot().room.pieces) {
           const body = this.add
             .rectangle(
@@ -460,6 +488,7 @@ export function createGame(
             body,
           ];
           if (piece.kind === 'word') {
+            wordBodies.set(piece.id, body);
             const label = this.add
               .text(0, -4, piece.word, {
                 fontFamily: 'system-ui',
@@ -646,6 +675,8 @@ export function createGame(
         .setDepth(12)
         .setVisible(false);
       let animation: Phaser.Tweens.Tween | undefined;
+      let heldWordId: string | undefined;
+      let grabbedAt = -gripRaiseDuration;
       let clock = 0,
         quietSince = 0,
         celebrateUntil = 0,
@@ -656,21 +687,73 @@ export function createGame(
         const row = rows[direction];
         actor
           .setTexture('lumi', `${row}-${pose}`)
+          .setCrop()
           .setOrigin(0.5, lumiBaselines[row]?.[pose] ?? 0.94)
           .setDisplaySize(152 * field.scale, 152 * field.scale);
+      };
+      const gripSize = () => Math.min(152 * field.scale, field.height * 0.96);
+      const setGripPose = (direction: Direction, phase: number) => {
+        const frame = `${rows[direction]}-${phase}`;
+        if (actor.texture.key === 'lumi-grab' && actor.frame.name === frame)
+          return;
+        const size = gripSize();
+        actor
+          .setTexture('lumi-grab', frame)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(size, size);
+        // The near tab hides Lumi's boots while the gloves overlap its edge.
+        if (direction === 'down') actor.setCrop(0, 0, gripFrameSize, 134);
+        else actor.setCrop();
+      };
+      const actorTarget = (state: PuzzleState): Position => {
+        const pos = world(state);
+        if (!heldWordId) return { x: pos.x, y: pos.y + 43 * field.scale };
+        const direction = state.facing;
+        const size = gripSize();
+        const edgeX = field.width * 0.53;
+        const edgeY = field.height - 50 * field.scale;
+        const contact = gloveContact[direction];
+        return {
+          x:
+            pos.x +
+            (direction === 'left'
+              ? -edgeX
+              : direction === 'right'
+                ? edgeX
+                : 0) +
+            (0.5 - contact.x) * size,
+          y:
+            pos.y +
+            (direction === 'up' ? -edgeY : direction === 'down' ? edgeY : 0) +
+            (0.5 - contact.y) * size,
+        };
+      };
+      const placeActor = (x: number, y: number, direction: Direction) => {
+        const front = heldWordId && direction === 'down';
+        const depth = front
+          ? y + 50 * field.scale + 0.14 * gripSize() + 6
+          : y + (heldWordId ? 43 * field.scale : 0);
+        actor.setPosition(x, y).setDepth(depth);
+        shadow
+          .setPosition(
+            x,
+            y +
+              (heldWordId ? (front ? 0 : 0.39 * gripSize()) : -5 * field.scale),
+          )
+          .setScale(field.scale);
       };
       const settle = () => {
         animation?.stop();
         animation = undefined;
         const state = session.getSnapshot().room;
-        const pos = world(state);
-        setPose(state.facing, 0);
-        actor
-          .setPosition(pos.x, pos.y + 43 * field.scale)
-          .setDepth(pos.y + 43 * field.scale);
-        shadow
-          .setPosition(pos.x, pos.y + 38 * field.scale)
-          .setScale(field.scale);
+        const pos = actorTarget(state);
+        if (heldWordId)
+          setGripPose(
+            state.facing,
+            clock - grabbedAt < gripRaiseDuration ? 0 : 1,
+          );
+        else setPose(state.facing, 0);
+        placeActor(pos.x, pos.y, state.facing);
         for (const piece of state.pieces) {
           const p = world(piece);
           pieceObjects
@@ -749,9 +832,33 @@ export function createGame(
           animation = undefined;
           lastDefinition = state.definition;
           lastRevision = -1;
+          heldWordId = undefined;
           rebuildBoard();
           rebuildPieces();
         }
+        const grabbedWord =
+          state.grab && state.grab !== 'choose' ? state.grab.wordId : undefined;
+        if (grabbedWord && grabbedWord !== heldWordId) grabbedAt = clock;
+        heldWordId = grabbedWord;
+        gripGlow.clear();
+        const targets = grabTargets(state);
+        for (const { position } of targets) {
+          const point = world(position);
+          const width = field.width - 8 * field.scale;
+          const height = field.height - 8 * field.scale;
+          const x = point.x - width / 2;
+          const y = point.y - height / 2;
+          gripGlow
+            .fillStyle(0xffd98c, 0.13)
+            .fillRoundedRect(x, y, width, height, 8)
+            .lineStyle(2.5 * field.scale, 0xffd98c, 0.86)
+            .strokeRoundedRect(x, y, width, height, 8);
+        }
+        for (const [id, body] of wordBodies)
+          body.setStrokeStyle(
+            id === heldWordId ? 6 : 4,
+            id === heldWordId ? 0xffd98c : 0xb7894a,
+          );
         grid.setVisible(snapshot.view.grid);
         parent.dataset.levelId = state.definition.id;
         parent.dataset.stage = String(state.stage);
@@ -1011,15 +1118,19 @@ export function createGame(
           lastRevision = state.revision;
           animation?.stop();
           animation = undefined;
-          const target = world(state);
+          const target = actorTarget(state);
+          const carrying = state.feedback === 'carry';
           const moving =
             !initial &&
             !motion.matches &&
             snapshot.view.animations &&
             !snapshot.view.reducedMotion &&
             !snapshot.paused &&
-            (state.feedback === 'move' || state.feedback === 'push');
+            (state.feedback === 'move' ||
+              state.feedback === 'push' ||
+              carrying);
           if (moving) {
+            if (carrying) setGripPose(state.facing, 1);
             const start = { x: actor.x, y: actor.y };
             const pieces = state.pieces.map((piece) => {
               const object = pieceObjects.get(piece.id)!;
@@ -1037,24 +1148,24 @@ export function createGame(
               ease: 'Sine.easeInOut',
               onUpdate: () => {
                 const t = progress.value;
-                const pose =
-                  state.feedback === 'push'
-                    ? t < 0.9
-                      ? 3
-                      : 0
-                    : t < 0.45
-                      ? 1
-                      : t < 0.9
-                        ? 2
-                        : 0;
-                setPose(state.facing, pose);
-                actor
-                  .setPosition(
-                    Phaser.Math.Linear(start.x, target.x, t),
-                    Phaser.Math.Linear(start.y, target.y + 43 * field.scale, t),
-                  )
-                  .setDepth(actor.y);
-                shadow.setPosition(actor.x, actor.y - 5 * field.scale);
+                if (!carrying) {
+                  const pose =
+                    state.feedback === 'push'
+                      ? t < 0.9
+                        ? 3
+                        : 0
+                      : t < 0.45
+                        ? 1
+                        : t < 0.9
+                          ? 2
+                          : 0;
+                  setPose(state.facing, pose);
+                }
+                placeActor(
+                  Phaser.Math.Linear(start.x, target.x, t),
+                  Phaser.Math.Linear(start.y, target.y, t),
+                  state.facing,
+                );
                 for (const p of pieces)
                   p.object
                     .setPosition(
@@ -1071,6 +1182,7 @@ export function createGame(
           celebrateUntil = 0;
           thinkUntil = 0;
           quietSince = clock;
+          grabbedAt = clock - gripRaiseDuration;
           settle();
           // Synchronize immediately: ScenePlugin queues pause/resume until the
           // next frame, which can invert rapid React overlay transitions.
@@ -1202,7 +1314,12 @@ export function createGame(
               );
           }
         }
-        if (animated && !animation) {
+        if (heldWordId) {
+          const raising =
+            animated && !animation && clock - grabbedAt < gripRaiseDuration;
+          setGripPose(state.facing, raising ? 0 : 1);
+          parent.dataset.lumiMood = raising ? 'grab-raise' : 'grab';
+        } else if (animated && !animation) {
           let index: number | null = null;
           let mood = 'rest';
           if (clock < celebrateUntil) {

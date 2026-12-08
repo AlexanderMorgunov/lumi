@@ -1,0 +1,33 @@
+{
+  "duration": 27,
+  "video": "video/station-arrival-v2.mp4",
+  "captions": "video/station-arrival-ru.vtt",
+  "poster": "art/journey/station-road-rain-v1.png",
+  "cues": [
+    {
+      "start": 1.025,
+      "end": 2.63,
+      "text": "Марта заперла мастерскую."
+    },
+    {
+      "start": 2.83,
+      "end": 5.51,
+      "text": "Кот остался греться у окна."
+    },
+    {
+      "start": 6.969,
+      "end": 9.27,
+      "text": "Люми и Тик вышли на мокрую тропу."
+    },
+    {
+      "start": 14.95,
+      "end": 16.71,
+      "text": "У станции Марта догнала их."
+    },
+    {
+      "start": 20.895,
+      "end": 23.43,
+      "text": "Под навесом лежали сорванные ветром бирки."
+    }
+  ]
+}

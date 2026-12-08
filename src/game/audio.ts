@@ -7,7 +7,9 @@ export type SpeechState = {
   voice: string;
   effects: boolean;
   catEnabled: boolean;
+  catAutoAdvance: boolean;
   catPlaying: string | null;
+  catFinished: string | null;
   catMessage: string;
 };
 export function selectEnglishVoice(voices: readonly SpeechSynthesisVoice[]) {
@@ -29,7 +31,9 @@ export function createGameAudio() {
     voice: '',
     effects: true,
     catEnabled: true,
+    catAutoAdvance: true,
     catPlaying: null,
+    catFinished: null,
     catMessage: '',
   };
   const listeners = new Set<() => void>();
@@ -68,7 +72,8 @@ export function createGameAudio() {
     }
     if (state.playing)
       publish({ playing: null, message: 'Воспроизведение остановлено.' });
-    if (state.catPlaying) publish({ catPlaying: null, catMessage: '' });
+    if (state.catPlaying || state.catFinished)
+      publish({ catPlaying: null, catFinished: null, catMessage: '' });
   }
   function voicesChanged() {
     if (!active) return;
@@ -112,12 +117,26 @@ export function createGameAudio() {
     },
     stop,
     resetSpeech() {
-      if (recording || utterance || state.playing || state.catPlaying) stop();
+      if (
+        recording ||
+        utterance ||
+        state.playing ||
+        state.catPlaying ||
+        state.catFinished
+      )
+        stop();
       publish({ playing: null, message: '', catMessage: '' });
     },
     setCatEnabled(value: boolean) {
-      if (!value && state.catPlaying) stop();
-      publish({ catEnabled: value, catMessage: '' });
+      if (!value && (state.catPlaying || state.catFinished)) stop();
+      publish({
+        catEnabled: value,
+        catAutoAdvance: value && state.catAutoAdvance,
+        catMessage: '',
+      });
+    },
+    setCatAutoAdvance(value: boolean) {
+      if (state.catAutoAdvance !== value) publish({ catAutoAdvance: value });
     },
     playCat(clip: { id: string; file: string; duration: number }) {
       if (!active || !state.catEnabled) return;
@@ -127,9 +146,13 @@ export function createGameAudio() {
         const player = new Audio(`${import.meta.env.BASE_URL}${clip.file}`);
         recording = player;
         catFile = clip.file;
-        const finish = (message: string, loadFailed = false) => {
+        const finish = (
+          message: string,
+          outcome: 'stopped' | 'finished' | 'load-failed' = 'stopped',
+        ) => {
           if (token !== generation || !active || recording !== player) return;
-          const retry = mayRetry && loadFailed && player.currentTime === 0;
+          const retry =
+            mayRetry && outcome === 'load-failed' && player.currentTime === 0;
           clearTimeout(timeout);
           player.onended = null;
           player.onerror = null;
@@ -139,14 +162,19 @@ export function createGameAudio() {
           recording = null;
           catFile = null;
           if (retry) play(false);
-          else publish({ catPlaying: null, catMessage: message });
+          else
+            publish({
+              catPlaying: null,
+              catFinished: outcome === 'finished' ? clip.id : null,
+              catMessage: message,
+            });
         };
         const unavailable = () =>
           finish(
             'Не удалось загрузить запись. Нажми «Повторить реплику».',
-            true,
+            'load-failed',
           );
-        player.onended = () => finish('');
+        player.onended = () => finish('', 'finished');
         player.onerror = unavailable;
         timeout = setTimeout(unavailable, 10000);
         void player.play().then(

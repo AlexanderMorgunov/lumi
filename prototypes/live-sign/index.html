@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Люми · Указатель на развилке</title>
+    <link rel="stylesheet" href="prototype.css" />
+    <script type="module" src="prototype.js"></script>
+  </head>
+  <body>
+    <main class="junction" id="junction">
+      <header class="hud">
+        <h1>Указатель на развилке</h1>
+        <nav aria-label="Игровые панели">
+          <button id="journal-button" type="button">Журнал</button>
+          <button id="menu-button" type="button" aria-label="Меню и пауза">
+            ☰
+          </button>
+        </nav>
+      </header>
+      <div class="objective" id="objective">
+        Забери фонарь слева и пройди к выходу справа.
+      </div>
+      <section id="scene" class="scene" tabindex="0" aria-label="Игровое поле">
+        <div id="board" class="board" aria-hidden="true">
+          <div id="cells" class="cells"></div>
+          <div class="piece sign-frame" id="sign-frame"></div>
+          <div class="piece slot" id="sign-slot"></div>
+          <div class="piece word fixed" id="go">
+            <b lang="en">Go</b><small>иди</small>
+          </div>
+          <div class="piece word" id="left">
+            <b lang="en">left</b><small>налево</small>
+          </div>
+          <div class="piece word" id="right">
+            <b lang="en">right</b><small>направо</small>
+          </div>
+          <img
+            class="piece object lantern"
+            id="lamp"
+            src="/art/journey/road-lantern-lit-v1.webp"
+            alt=""
+          />
+          <div class="piece object exit" id="exit">Выход</div>
+          <div class="piece hero" id="hero"></div>
+        </div>
+        <p class="sr-only" id="positions"></p>
+      </section>
+      <p class="feedback" id="feedback" role="status"></p>
+      <footer class="hud-bottom">
+        <div class="movement">
+          <div
+            class="directions"
+            role="group"
+            aria-label="Направления движения"
+          >
+            <button
+              class="up"
+              data-direction="up"
+              type="button"
+              aria-label="Вверх"
+            >
+              ↑
+            </button>
+            <button
+              class="left"
+              data-direction="left"
+              type="button"
+              aria-label="Влево"
+            >
+              ←
+            </button>
+            <button
+              class="down"
+              data-direction="down"
+              type="button"
+              aria-label="Вниз"
+            >
+              ↓
+            </button>
+            <button
+              class="right"
+              data-direction="right"
+              type="button"
+              aria-label="Вправо"
+            >
+              →
+            </button>
+            <button
+              class="grab"
+              id="grab"
+              type="button"
+              aria-label="Захватить или отпустить табличку"
+              aria-keyshortcuts="E"
+              aria-pressed="false"
+            >
+              <span class="grab-icon" aria-hidden="true"></span
+              ><kbd aria-hidden="true">E</kbd>
+            </button>
+          </div>
+          <small class="keyboard-tip">WASD / ↑↓←→</small>
+        </div>
+        <div class="actions">
+          <p class="sign-readout" aria-label="Надпись на указателе">
+            <span id="sign" lang="en">Go …</span
+            ><span id="sign-arrow" aria-hidden="true">·</span>
+          </p>
+          <button
+            id="undo"
+            type="button"
+            aria-label="Отмена"
+            aria-keyshortcuts="Z"
+          >
+            <span aria-hidden="true">↶</span>
+            <span class="undo-label">Отмена</span>
+            <kbd aria-hidden="true">Z</kbd>
+          </button>
+        </div>
+      </footer>
+      <dialog id="journal" aria-labelledby="journal-title">
+        <form method="dialog">
+          <h2 id="journal-title">Повелительное предложение</h2>
+          <p>
+            Так мы говорим, что нужно сделать. Начинаем с глагола. В этих
+            указаниях <b lang="en">go</b> означает «иди».
+          </p>
+          <ul>
+            <li><b lang="en">Go left.</b> — Иди налево.</li>
+            <li><b lang="en">Go right.</b> — Иди направо.</li>
+          </ul>
+          <p>
+            Поставь слово в рамку рядом с <b lang="en">Go</b>. Указатель сразу
+            откроет калитку с нужной стороны.
+          </p>
+          <div class="dialog-actions">
+            <button class="primary" autofocus>К полю</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="menu" aria-labelledby="menu-title">
+        <form method="dialog">
+          <h2 id="menu-title">Пауза</h2>
+          <p>WASD или стрелки — шаг, E или значок — захват, Z — отмена.</p>
+          <div class="dialog-actions">
+            <button id="restart" type="button">Начать заново</button>
+            <button class="primary" autofocus>Продолжить</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

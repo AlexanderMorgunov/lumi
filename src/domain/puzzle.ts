@@ -58,6 +58,13 @@ export type Feedback =
   | 'move'
   | 'push'
   | 'blocked'
+  | 'grab-hold'
+  | 'grab-choose'
+  | 'grab-release'
+  | 'grab-missing'
+  | 'grab-wall'
+  | 'grab-obstacle'
+  | 'carry'
   | 'undo'
   | 'reset'
   | 'incomplete'
@@ -70,6 +77,7 @@ export type Feedback =
   | 'success'
   | 'hint';
 export type PuzzleState = Room & {
+  grab: 'choose' | { wordId: string } | null;
   explanations: MeaningChoice[];
   history: Room[];
   attempts: Attempt[];
@@ -79,6 +87,7 @@ export type PuzzleState = Room & {
 };
 export type PuzzleAction =
   | { type: 'move'; direction: Direction }
+  | { type: 'grab' }
   | { type: 'reset' }
   | { type: 'undo' }
   | { type: 'apply' }
@@ -99,6 +108,7 @@ export function createPuzzle(
     explanations: [],
     ...definition.start,
     facing: 'up',
+    grab: null,
     moves: 0,
     completed: false,
     deliveredItem: false,
@@ -138,6 +148,64 @@ export function isWall(p: Position, level: LevelDefinition) {
     p.y >= level.rows ||
     level.walls.some((w) => samePosition(w, p))
   );
+}
+const grabDirections = ['up', 'down', 'left', 'right'] as const;
+
+function adjacentWord(state: Room, direction: Direction) {
+  const target = add(state, offsets[direction]);
+  return state.pieces.find(
+    (piece) => piece.kind === 'word' && samePosition(piece, target),
+  );
+}
+
+function heldStep(state: PuzzleState, direction: Direction, wordId: string) {
+  const word = state.pieces.find((piece) => piece.id === wordId);
+  if (!word) return null;
+  const hero = add(state, offsets[direction]);
+  const target = add(word, offsets[direction]);
+  if (isWall(hero, state.definition) || isWall(target, state.definition))
+    return 'grab-wall';
+  if (
+    state.pieces.some(
+      (piece) =>
+        piece.id !== wordId &&
+        (samePosition(piece, hero) || samePosition(piece, target)),
+    )
+  )
+    return 'grab-obstacle';
+  return { hero, target };
+}
+
+export function grabTargets(
+  state: PuzzleState,
+): { direction: Direction; position: Position }[] {
+  const { grab } = state;
+  if (!grab) return [];
+  return grabDirections.flatMap((direction) => {
+    if (grab === 'choose') {
+      const word = adjacentWord(state, direction);
+      return word ? [{ direction, position: word }] : [];
+    }
+    const step = heldStep(state, direction, grab.wordId);
+    return step && typeof step !== 'string'
+      ? [{ direction, position: step.target }]
+      : [];
+  });
+}
+
+function takeWord(
+  state: PuzzleState,
+  wordId: string,
+  facing: Direction,
+  revision: number,
+): PuzzleState {
+  return {
+    ...state,
+    grab: { wordId },
+    facing,
+    feedback: 'grab-hold',
+    revision,
+  };
 }
 export function readPhrase(state: Room): string[] {
   const words = state.definition.slots.map((slot) => {
@@ -523,6 +591,7 @@ export function reducePuzzle(
       ? {
           ...state,
           ...previous,
+          grab: null,
           history: state.history.slice(0, -1),
           feedback: 'undo',
           revision,
@@ -548,6 +617,19 @@ export function reducePuzzle(
     };
   }
   if (state.completed) return state;
+  if (action.type === 'grab') {
+    if (state.grab)
+      return { ...state, grab: null, feedback: 'grab-release', revision };
+    const front = adjacentWord(state, state.facing);
+    if (front) return takeWord(state, front.id, state.facing, revision);
+    const candidates = grabTargets({ ...state, grab: 'choose' });
+    const only = candidates.length === 1 ? candidates[0] : undefined;
+    const word = only && adjacentWord(state, only.direction);
+    if (only && word) return takeWord(state, word.id, only.direction, revision);
+    return candidates.length
+      ? { ...state, grab: 'choose', feedback: 'grab-choose', revision }
+      : { ...state, feedback: 'grab-missing', revision };
+  }
   if (action.type === 'apply') {
     const evaluation = evaluatePhrase(state);
     const effect = state.definition.answers.find((answer) =>
@@ -580,6 +662,7 @@ export function reducePuzzle(
         : undefined;
     return {
       ...state,
+      grab: null,
       revision,
       attempts: [
         ...state.attempts,
@@ -668,6 +751,27 @@ export function reducePuzzle(
             : evaluation.form,
     };
   }
+  if (state.grab === 'choose') {
+    const word = adjacentWord(state, action.direction);
+    return word ? takeWord(state, word.id, action.direction, revision) : state;
+  }
+  if (state.grab) {
+    const { wordId } = state.grab;
+    const step = heldStep(state, action.direction, wordId);
+    if (!step) return state;
+    if (typeof step === 'string') return { ...state, feedback: step, revision };
+    return {
+      ...state,
+      ...step.hero,
+      pieces: state.pieces.map((piece) =>
+        piece.id === wordId ? { ...piece, ...step.target } : piece,
+      ),
+      moves: state.moves + 1,
+      history: [...state.history, snapshot(state)],
+      feedback: 'carry',
+      revision,
+    };
+  }
   const delta = offsets[action.direction];
   const destination = add(state, delta);
   const pushed = new Set<Piece['id']>();
@@ -706,6 +810,21 @@ export function feedbackText(state: PuzzleState): string {
     if (state.feedback === 'start') return state.definition.presentation.quest;
   }
   switch (state.feedback) {
+    case 'grab-hold':
+    case 'carry':
+      return grabTargets(state).length
+        ? 'Люми держит табличку. Выбери подсвеченное направление.'
+        : 'Нет места для шага.';
+    case 'grab-choose':
+      return 'Выбери табличку стрелкой.';
+    case 'grab-missing':
+      return 'Подойди к табличке.';
+    case 'grab-wall':
+      return 'Стена на пути.';
+    case 'grab-obstacle':
+      return 'Путь занят.';
+    case 'grab-release':
+      return '';
     case 'blocked':
       return 'Здесь не пройти. Можно обойти препятствие или отменить ход.';
     case 'outside':

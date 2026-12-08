@@ -13,7 +13,8 @@ export function puzzleEffect(
 ): GameEffect | undefined {
   if (before === next) return;
   if (action.type === 'move') {
-    if (next.feedback === 'blocked') return 'blocked';
+    if (['blocked', 'grab-wall', 'grab-obstacle'].includes(next.feedback))
+      return 'blocked';
     const phrase = evaluatePhrase(next);
     if (
       phrase.form === 'valid' &&
@@ -21,7 +22,7 @@ export function puzzleEffect(
       readPhrase(before).join(' ') !== readPhrase(next).join(' ')
     )
       return 'assembled';
-    if (next.feedback === 'push') return 'push';
+    if (next.feedback === 'push' || next.feedback === 'carry') return 'push';
     if (next.x !== before.x || next.y !== before.y)
       return next.history.length % 2 ? 'step0' : 'step1';
   }

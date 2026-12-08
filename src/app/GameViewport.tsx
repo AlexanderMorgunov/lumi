@@ -175,7 +175,7 @@ export function GameViewport({
         tabIndex={loadState === 'ready' && !conversation ? 0 : -1}
         aria-busy={loadState === 'loading'}
         role="group"
-        aria-label="Игровое поле. WASD или стрелки — ход и толкание, Z — отмена, Enter — передать фразу, Escape — меню."
+        aria-label="Игровое поле. WASD или стрелки — ход и толкание, E — захват или отпускание таблички, Z — отмена, Enter — передать фразу, Escape — меню."
         onPointerDown={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           if (
@@ -228,13 +228,22 @@ export function GameViewport({
             event.preventDefault();
             if (!event.repeat) onAction({ type: 'undo' });
           }
+          if (event.code === 'KeyE' && !listening) {
+            event.preventDefault();
+            if (!event.repeat) onAction({ type: 'grab' });
+          }
           if (event.key === 'Enter') {
             event.preventDefault();
             if (!event.repeat) onAction({ type: 'apply' });
           }
           if (event.key === 'Escape') {
             event.preventDefault();
-            if (!event.repeat) onMenu();
+            if (!event.repeat) {
+              const { paused, room } = session.getSnapshot();
+              if (!paused && !listening && room.grab)
+                onAction({ type: 'grab' });
+              else onMenu();
+            }
           }
         }}
       >

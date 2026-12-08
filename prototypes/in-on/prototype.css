@@ -1,0 +1,219 @@
+.packing .scene {
+  margin-inline: auto;
+  width: min(100%, 1070px);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(8px, 2.5vw, 32px);
+}
+.packing-field,
+.machine {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+}
+.packing-field {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-self: center;
+  height: min(100%, 430px);
+}
+.packing-command {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.32em;
+  margin-inline: auto;
+  margin-block-end: 7px;
+  width: fit-content;
+  padding: 4px 9px;
+  color: #ffedc9;
+  background: #203b33;
+  border: 1px solid #b29c66;
+  border-radius: 10px;
+  font:
+    600 clamp(0.88rem, 3.1vw, 1.55rem) Georgia,
+    serif;
+  white-space: nowrap;
+}
+#preposition {
+  min-width: 2em;
+  padding: 3px 4px;
+  color: #271e14;
+  background: #f1d396;
+  border-radius: 5px;
+  text-align: center;
+}
+.packing .board {
+  --col: calc(100% / 7);
+  --row: 25%;
+  max-height: none;
+}
+.packing .cells {
+  grid-template: repeat(4, 1fr) / repeat(7, 1fr);
+}
+.packing .board:not([data-command='']) .slot {
+  border-style: solid;
+  box-shadow: 0 0 12px #eac77590;
+}
+.packing .word small {
+  white-space: nowrap;
+  font-size: 0.48em;
+}
+.packing .word {
+  font-size: clamp(0.95rem, 3.5vw, 1.9rem);
+}
+.machine {
+  align-self: center;
+  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  text-align: center;
+}
+.machine figcaption {
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid #b29c66;
+  border-radius: 8px;
+  background: #203b33;
+  font:
+    600 clamp(0.78rem, 2.5vw, 1.1rem) Georgia,
+    serif;
+}
+.crate-scene {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 374px);
+  aspect-ratio: 1.24;
+}
+.crate-scene .tray,
+.crate-scene img,
+.box-lid,
+.box-front,
+.box-interior {
+  position: absolute;
+}
+.tray {
+  left: 2%;
+  top: 72%;
+  width: 35%;
+  height: 14%;
+  border: 2px solid #a68658;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #72543a, #4d382a);
+  box-shadow: 0 4px 8px #10271b;
+}
+.box-closed {
+  left: 41%;
+  top: 16%;
+  width: 58%;
+  filter: drop-shadow(0 7px 8px #10241e);
+}
+.crate-scene .key {
+  --key-x: 19%;
+  --key-y: 75%;
+  z-index: 2;
+  left: var(--key-x);
+  top: var(--key-y);
+  width: 25%;
+  transform: translate(-50%, -50%) rotate(-47deg);
+  filter: drop-shadow(0 2px 2px #2f2216af);
+  transition:
+    left 260ms ease-out,
+    top 260ms ease-out;
+}
+.box-front,
+.box-lid,
+.box-interior {
+  visibility: hidden;
+}
+.box-lid {
+  left: 46%;
+  top: 24%;
+  width: 52%;
+  height: 29%;
+  transform: skewX(-8deg);
+  border: 3px solid #a36f39;
+  border-radius: 7px 7px 3px 3px;
+  background:
+    linear-gradient(#2d211b33, #20181199),
+    url('/art/station/review-v1/cargo-crate.webp') center 39% / 115% auto;
+  box-shadow: 0 3px 5px #14251e;
+}
+.box-interior {
+  left: 43%;
+  top: 48%;
+  width: 54%;
+  height: 24%;
+  transform: skewX(-15deg);
+  border: clamp(3px, 1vw, 8px) solid #ad793b;
+  border-radius: 12%;
+  background: radial-gradient(ellipse at 65% 82%, #7b5533, #362318);
+  box-shadow:
+    inset 0 2px #241a12,
+    0 3px 4px #1a2117;
+}
+.box-front {
+  z-index: 3;
+  left: 40%;
+  top: 66%;
+  width: 57%;
+  height: 24%;
+  border: 2px solid #b08651;
+  border-top-color: #d19c56;
+  border-radius: 3px 3px 10px 10px;
+  background: #926532 url('/art/station/review-v1/cargo-crate.webp') center
+    79% / 112% auto;
+  box-shadow: 0 4px 8px #10271b;
+}
+.crate-scene[data-placement='on'] .key {
+  --key-x: 69%;
+  --key-y: 29%;
+}
+.crate-scene[data-placement='in'] .key {
+  --key-x: 70%;
+  --key-y: 63%;
+}
+.crate-scene[data-placement='in'] .box-closed {
+  visibility: hidden;
+}
+.crate-scene[data-placement='in'] :is(.box-lid, .box-front, .box-interior) {
+  visibility: visible;
+}
+.crate-scene[data-sent='true']
+  :is(.key, .box-closed, .box-lid, .box-front, .box-interior) {
+  visibility: hidden;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .packing .scene {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .crate-scene {
+    width: min(100%, 226px);
+  }
+  .packing-field {
+    height: min(100%, 285px);
+  }
+  .packing .actions button {
+    width: 100%;
+  }
+}
+@media (orientation: landscape) and (max-height: 450px) {
+  .packing .scene {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+  }
+  .packing .word {
+    font-size: clamp(0.78rem, 3.3vw, 1rem);
+  }
+  .packing-command {
+    margin-bottom: 4px;
+    padding: 3px 7px;
+  }
+  .packing .feedback {
+    max-width: calc(100% - 104px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crate-scene .key {
+    transition: none;
+  }
+}

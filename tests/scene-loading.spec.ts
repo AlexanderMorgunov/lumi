@@ -2,6 +2,16 @@ import { expect, test, type Page } from '@playwright/test';
 
 const workshopInterior = '**/room-v1.webp';
 const workshopArt = '**/art/**/*.webp';
+const firstRoomArt = [
+  '/art/lantern-and-moss/foreground-v1.webp',
+  '/art/lantern-and-moss/forest-v1.webp',
+  '/art/lantern-and-moss/room-v1.webp',
+  '/art/lumi/cat-emotes-v1.webp',
+  '/art/lumi/cat-v1.webp',
+  '/art/lumi/lumi-emotes-v1.webp',
+  '/art/lumi/lumi-grab-v1.webp',
+  '/art/lumi/lumi-v1.webp',
+];
 
 async function enterHostedWorkshop(page: Page) {
   await page.goto('/tests/fixtures/host.html');
@@ -52,15 +62,7 @@ test('the first room waits only for its own artwork', async ({
   await expect(field).toHaveAttribute('data-scene-state', 'ready');
   await expect(field.locator('canvas')).toBeVisible();
   await expect(move).toBeEnabled();
-  expect([...requested].sort()).toEqual([
-    '/art/lantern-and-moss/foreground-v1.webp',
-    '/art/lantern-and-moss/forest-v1.webp',
-    '/art/lantern-and-moss/room-v1.webp',
-    '/art/lumi/cat-emotes-v1.webp',
-    '/art/lumi/cat-v1.webp',
-    '/art/lumi/lumi-emotes-v1.webp',
-    '/art/lumi/lumi-v1.webp',
-  ]);
+  expect([...requested].sort()).toEqual(firstRoomArt);
   await page.screenshot({ path: info.outputPath('ready.png') });
 });
 
@@ -112,7 +114,7 @@ test('retry keeps the conversation and only requests the failed image', async ({
   await expect(talk.locator('.cat-line')).toHaveText(line);
   await talk.getByRole('button', { name: 'Сделать первый шаг' }).click();
   await expect(move).toBeEnabled();
-  expect(requested.size).toBe(7);
+  expect([...requested.keys()].sort()).toEqual(firstRoomArt);
   for (const [path, attempts] of requested)
     expect(attempts).toBe(path.endsWith('/room-v1.webp') ? 4 : 1);
 });

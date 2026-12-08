@@ -3,6 +3,7 @@ import type { PuzzleAction, PuzzleState } from '../domain/puzzle';
 import type { EpisodeId, MeaningChoice } from '../domain/episodes';
 import { nextEpisodes, reflections } from '../domain/episodes';
 import { roomTerms, type WordId } from '../domain/wordbook';
+import type { JourneyProgress } from './checkpoint';
 
 export type PauseReason =
   | 'user'
@@ -58,16 +59,17 @@ export function createSession() {
   const reasons = new Set<PauseReason>();
   const listeners = new Set<() => void>();
   const rooms = new Map<EpisodeId, PuzzleState>();
+  let developmentRun = false;
   function publish(next: SessionSnapshot) {
     const additions = roomTerms(next.room).filter(
-      (word) => !snapshot.encounteredWords.includes(word),
+      (word) => !next.encounteredWords.includes(word),
     );
     snapshot = {
       ...next,
       // Discovery belongs to the journey, not to an undoable room snapshot.
       encounteredWords: additions.length
-        ? [...snapshot.encounteredWords, ...additions].sort()
-        : snapshot.encounteredWords,
+        ? [...next.encounteredWords, ...additions].sort()
+        : next.encounteredWords,
       externallyPaused:
         next.closed || reasons.has('platform') || reasons.has('hidden'),
       // Dialogue pauses puzzle input; its character presentation may continue.
@@ -83,6 +85,41 @@ export function createSession() {
       return () => {
         listeners.delete(listener);
       };
+    },
+    checkpoint(): JourneyProgress | null {
+      if (developmentRun || snapshot.closed) return null;
+      return {
+        active: snapshot.room.episode,
+        rooms: [
+          ...[...rooms.values()].filter(
+            (room) => room.episode !== snapshot.room.episode,
+          ),
+          snapshot.room,
+        ].sort((a, b) => a.episode.localeCompare(b.episode)),
+        unlockedEpisodes: snapshot.unlockedEpisodes,
+        completedEpisodes: snapshot.completedEpisodes,
+        completedChapters: snapshot.completedChapters,
+        encounteredWords: snapshot.encounteredWords,
+      };
+    },
+    restoreCheckpoint(progress: JourneyProgress) {
+      const room = progress.rooms.find(
+        (room) => room.episode === progress.active,
+      );
+      if (snapshot.closed || !room) return;
+      rooms.clear();
+      for (const previous of progress.rooms) {
+        if (previous !== room) rooms.set(previous.episode, previous);
+      }
+      publish({
+        ...snapshot,
+        room,
+        unlockedEpisodes: progress.unlockedEpisodes,
+        completedEpisodes: progress.completedEpisodes,
+        completedChapters: progress.completedChapters,
+        chapterCompleted: progress.completedChapters.includes('workshop'),
+        encounteredWords: progress.encounteredWords,
+      });
     },
     dispatch(action: PuzzleAction) {
       if (snapshot.paused || snapshot.closed) return;
@@ -119,7 +156,8 @@ export function createSession() {
           !(import.meta.env.DEV && developmentPreview))
       )
         return false;
-      rooms.set(snapshot.room.episode, snapshot.room);
+      developmentRun ||= !snapshot.unlockedEpisodes.includes(episode);
+      rooms.set(snapshot.room.episode, { ...snapshot.room, grab: null });
       const room = rooms.get(episode) ?? createPuzzle(episode);
       publish({
         ...snapshot,

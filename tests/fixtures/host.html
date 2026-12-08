@@ -42,11 +42,14 @@
         confirmation = document.querySelector('#confirmation');
       const requests = [];
       const params = new URLSearchParams(location.search);
+      const withCheckpoints = params.has('checkpoints');
+      const checkpointKey = 'fixture-released-checkpoint';
       const capabilities = params.has('no-capability')
         ? []
         : ['vocabulary.capture.v1'];
       if (params.has('game-exit'))
         capabilities.push('view.window.v1', 'navigation.exit.v1');
+      if (withCheckpoints) capabilities.push('save.local.v1');
       let pending;
       const send = (data) =>
         iframe.contentWindow.postMessage(
@@ -85,6 +88,35 @@
           requests.push({ method: data.method, payload: data.payload });
           document.querySelector('#requests').textContent =
             JSON.stringify(requests);
+          if (withCheckpoints && data.method.startsWith('save.')) {
+            const saved = JSON.parse(sessionStorage.getItem(checkpointKey));
+            let result = saved;
+            if (data.method === 'save.write') {
+              const { baseRevision, operationId, schemaVersion, payload } =
+                data.payload;
+              if (baseRevision !== (saved?.revision ?? 0)) {
+                send({
+                  type: 'response',
+                  requestId: data.requestId,
+                  error: { code: 'conflict' },
+                });
+                return;
+              }
+              const revision = baseRevision + 1;
+              sessionStorage.setItem(
+                checkpointKey,
+                JSON.stringify({
+                  revision,
+                  operationId,
+                  schemaVersion,
+                  payload,
+                }),
+              );
+              result = { status: 'local_saved', revision };
+            }
+            send({ type: 'response', requestId: data.requestId, result });
+            return;
+          }
           pending = data;
           confirmation.hidden = false;
           send({ type: 'event', event: { type: 'paused' } });
