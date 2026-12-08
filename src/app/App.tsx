@@ -15,19 +15,21 @@ import { PanelHeader } from './PanelHeader';
 import { PauseMenu } from './PauseMenu';
 import { ChapterArrival } from './ChapterArrival';
 import { createVocabularyAccess } from '../platform/vocabulary';
+import { createCheckpointAccess } from '../platform/checkpoints';
 import { createGameAudio } from '../game/audio';
 import { createGameEffects } from '../game/game-effects';
 import { createGameMusic } from '../game/game-music';
 import { puzzleEffect } from '../game/puzzle-sfx';
 import { catVoiceClip } from '../game/cat-voice';
 import { CatDialogue, type Conversation } from './CatDialogue';
-import { dialogueSpeaker } from '../domain/dialogue';
+import { dialogueSpeaker, dialogueStory } from '../domain/dialogue';
 import { LumiPortrait, Prologue } from './Prologue';
 import { platformSettings } from './platform-settings';
 import { episodes, nextEpisodes, type EpisodeId } from '../domain/episodes';
 import { exchangeStatus, exchangeText } from '../domain/station-exchange';
 import {
   feedbackText,
+  grabTargets,
   readPhrase,
   type Direction,
   type PuzzleAction,
@@ -146,6 +148,21 @@ export function App({
     usesMobileDialogue,
   );
   const dialogueSceneShown = dialogueScenePreference ?? mobileDialogue;
+  const [resumeRoad, setResumeRoad] = useState(false);
+  const [checkpointMessage, setCheckpointMessage] = useState('');
+  const [checkpointLoading, setCheckpointLoading] = useState(
+    Boolean(settings.options),
+  );
+  const [checkpoints] = useState(() =>
+    createCheckpointAccess((progress) => {
+      session.restoreCheckpoint(progress);
+      setEntered(true);
+      setWalking(progress.resume.walking);
+      setConversation(progress.resume.conversation);
+      setLine(progress.resume.line);
+      setResumeRoad(progress.resume.screen === 'station-road');
+    }, setCheckpointMessage),
+  );
   const [rotationHint, setRotationHint] = useState(true);
   const [hostControlMessage, setHostControlMessage] = useState('');
   const [status, setStatus] = useState(settings.status);
@@ -153,11 +170,11 @@ export function App({
   const [toast, setToast] = useState('');
   useEffect(() => {
     music.setTrack(
-      screen === 'prologue'
+      screen === 'prologue' || screen === 'station-road'
         ? null
         : screen === 'title' || panel === 'journey'
           ? 'menu'
-          : screen === 'station-road' || state.room.definition.message
+          : state.room.definition.message
             ? 'station'
             : 'workshop',
     );
@@ -185,6 +202,7 @@ export function App({
   }
   const room = state.room;
   const catClip = catVoiceClip(room, conversation, line);
+  const catClipId = catClip?.id;
   const catPlaybackId = `${catClip?.id ?? ''}:${room.explanations.length}`;
   const catSuspended =
     screen !== 'workshop' ||
@@ -216,6 +234,69 @@ export function App({
     autoCatLine.current.started = true;
     if (audio.getSnapshot().catEnabled) audio.playCat(catClip);
   }, [audio, catClip, catSuspended, catPlaybackId]);
+  const hasNextLine =
+    conversation !== null &&
+    line + 1 < dialogueStory(room, conversation).lines.length;
+  useEffect(() => {
+    if (
+      screen === 'workshop' &&
+      conversation &&
+      (panel !== null || hidden || state.externallyPaused)
+    )
+      audio.setCatAutoAdvance(false);
+  }, [audio, conversation, hidden, panel, screen, state.externallyPaused]);
+  useEffect(() => {
+    if (
+      !hasNextLine ||
+      catSuspended ||
+      !catClipId ||
+      !audioState.catEnabled ||
+      !audioState.catAutoAdvance ||
+      audioState.catFinished !== catClipId
+    )
+      return;
+    const timer = setTimeout(() => {
+      // Check the live audio and session in case an interruption just arrived.
+      const current = audio.getSnapshot();
+      if (
+        document.hidden ||
+        session.getSnapshot().sceneSuspended ||
+        !current.catEnabled ||
+        !current.catAutoAdvance ||
+        current.catFinished !== catClipId
+      )
+        return;
+      setLine(line + 1);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [
+    audio,
+    audioState.catAutoAdvance,
+    audioState.catEnabled,
+    audioState.catFinished,
+    catClipId,
+    catSuspended,
+    hasNextLine,
+    line,
+    session,
+  ]);
+  function changeDialogueLine(index: number) {
+    audio.stop();
+    setLine(index);
+  }
+  function pauseDialogueAuto() {
+    audio.setCatAutoAdvance(false);
+  }
+  function toggleDialogueAuto() {
+    if (!catClip || catSuspended || !audioState.catEnabled || !hasNextLine)
+      return;
+    if (audioState.catAutoAdvance) {
+      pauseDialogueAuto();
+      return;
+    }
+    if (audio.getSnapshot().catPlaying !== catClip.id) audio.playCat(catClip);
+    audio.setCatAutoAdvance(true);
+  }
   useEffect(() => () => session.setPaused('listening', false), [session]);
   function stopListening() {
     audio.stop();
@@ -237,6 +318,7 @@ export function App({
       screen !== 'workshop'
     )
       return;
+    if (conversation) pauseDialogueAuto();
     audio.speak(word);
   }
   const episode = {
@@ -250,6 +332,12 @@ export function App({
   };
   const words = readPhrase(room);
   const blocked = state.paused || state.closed;
+  const grabDirections = grabTargets(room).map(({ direction }) => direction);
+  const grabFeedback =
+    room.feedback.startsWith('grab-') || room.feedback === 'carry';
+  const canCarry =
+    (room.feedback === 'grab-hold' || room.feedback === 'carry') &&
+    grabDirections.length > 0;
   useEffect(() => {
     const onVisibility = () => {
       setHidden(document.hidden);
@@ -272,13 +360,38 @@ export function App({
     return attachDayEnglish(
       session,
       settings.options,
-      setStatus,
+      (status) => {
+        setStatus(status);
+        setCheckpointLoading(false);
+      },
       undefined,
       vocabulary,
       setWindowControl,
       setExitControl,
+      checkpoints,
     );
-  }, [session, settings, vocabulary]);
+  }, [session, settings, vocabulary, checkpoints]);
+  useEffect(() => {
+    if (
+      !entered ||
+      state.closed ||
+      (screen !== 'workshop' && screen !== 'station-road')
+    )
+      return;
+    const progress = session.checkpoint();
+    if (progress)
+      checkpoints.record(progress, { screen, walking, conversation, line });
+  }, [
+    checkpoints,
+    session,
+    state.room,
+    state.closed,
+    entered,
+    screen,
+    walking,
+    conversation,
+    line,
+  ]);
   useEffect(() => {
     session.setView({ beacon: walking });
   }, [walking, session]);
@@ -365,6 +478,7 @@ export function App({
   );
 
   function enterWorkshop() {
+    if (checkpointLoading) return;
     setScreen('workshop');
     if (!entered) {
       setEntered(true);
@@ -382,7 +496,8 @@ export function App({
       conversation !== null ||
       session.getSnapshot().paused ||
       state.closed ||
-      (walking && action.type === 'apply')
+      (walking && (action.type === 'apply' || action.type === 'grab')) ||
+      (listening && action.type === 'grab')
     )
       return;
     const before = session.getSnapshot().room;
@@ -509,9 +624,9 @@ export function App({
           : 'off'
       }
     >
-      {hostControlMessage && (
+      {(hostControlMessage || checkpointMessage) && (
         <p className="game-window-error" role="status">
-          {hostControlMessage}
+          {hostControlMessage || checkpointMessage}
         </p>
       )}
       {entered && (
@@ -718,6 +833,7 @@ export function App({
                       className={`direction-${direction}`}
                       key={direction}
                       aria-label={label}
+                      data-grab-direction={grabDirections.includes(direction)}
                       disabled={blocked || room.completed}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' && event.repeat)
@@ -728,9 +844,35 @@ export function App({
                       <span aria-hidden="true">{icon}</span>
                     </button>
                   ))}
+                  {!walking && !room.completed && (
+                    <button
+                      type="button"
+                      className="grab-button"
+                      aria-label="Захватить или отпустить табличку"
+                      aria-keyshortcuts="E"
+                      aria-pressed={room.grab !== null}
+                      disabled={blocked || listening}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && event.repeat)
+                          event.preventDefault();
+                      }}
+                      onClick={() => play({ type: 'grab' })}
+                    >
+                      <span className="grab-icon" aria-hidden="true" />
+                      <kbd aria-hidden="true">E</kbd>
+                    </button>
+                  )}
                 </div>
                 <span className="keyboard-tip">WASD / ↑↓←→</span>
               </div>
+              {grabFeedback && (
+                <span
+                  className={toast && !canCarry ? 'grab-toast' : 'sr-only'}
+                  role="status"
+                >
+                  {toast}
+                </span>
+              )}
               <div className="action-controls">
                 {!walking && !room.completed && (
                   <button
@@ -828,8 +970,12 @@ export function App({
                   !catSuspended,
                 getMouth: audio.getCatMouth,
                 message: audioState.catMessage,
+                auto: audioState.catAutoAdvance,
+                onAutoToggle: toggleDialogueAuto,
+                onPauseAuto: pauseDialogueAuto,
                 onToggle: () => audio.setCatEnabled(!audioState.catEnabled),
                 onRepeat: () => {
+                  pauseDialogueAuto();
                   if (catClip && !catSuspended) audio.playCat(catClip);
                 },
               }}
@@ -838,7 +984,7 @@ export function App({
               compact={mobileDialogue}
               sceneShown={dialogueSceneShown}
               sceneToggle={mobileDialogue ? null : sceneToggle}
-              onIndex={setLine}
+              onIndex={changeDialogueLine}
               onFinish={() => setConversation(null)}
               onRestart={() => openPanel('restart')}
               onMenu={() => setPanel('menu')}
@@ -851,7 +997,7 @@ export function App({
               field={field}
             />
           )}
-          {toast && !conversation && (
+          {toast && !conversation && !grabFeedback && (
             <div className="game-toast" role="status">
               <span>{toast}</span>
               <button
@@ -890,7 +1036,10 @@ export function App({
 
       {screen === 'station-road' && (
         <ChapterArrival
-          blocked={state.closed || state.externallyPaused}
+          musicEnabled={musicEnabled}
+          onMusicChange={toggleMusic}
+          suspended={hidden || state.closed || state.externallyPaused}
+          windowButton={windowButton}
           onEnter={() => enterEpisode('chapter-02-01')}
           onBack={() => {
             setScreen(entered ? 'workshop' : 'title');
@@ -939,7 +1088,16 @@ export function App({
             <LumiPortrait />
             <div className="title-actions">
               {entered && (
-                <button className="primary" onClick={enterWorkshop}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (resumeRoad) {
+                      setResumeRoad(false);
+                      setScreen('station-road');
+                    } else enterWorkshop();
+                  }}
+                  disabled={checkpointLoading}
+                >
                   Продолжить путешествие
                 </button>
               )}
@@ -947,14 +1105,23 @@ export function App({
                 ref={titleMapButton}
                 className={entered ? '' : 'primary'}
                 onClick={() => setPanel('journey')}
+                disabled={checkpointLoading}
               >
                 Карта фонарей · главы и эпизоды
               </button>
-              <button className="quiet" onClick={() => setScreen('prologue')}>
+              <button
+                className="quiet"
+                onClick={() => setScreen('prologue')}
+                disabled={checkpointLoading}
+              >
                 {entered ? 'Пересмотреть пролог' : 'Начать путешествие'}
               </button>
               {!entered && (
-                <button className="quiet" onClick={enterWorkshop}>
+                <button
+                  className="quiet"
+                  onClick={enterWorkshop}
+                  disabled={checkpointLoading}
+                >
                   Сразу в мастерскую
                 </button>
               )}
@@ -969,7 +1136,7 @@ export function App({
       {screen === 'prologue' && (
         <Prologue
           windowButton={windowButton}
-          suspended={hidden || state.externallyPaused}
+          suspended={hidden || state.closed || state.externallyPaused}
           onFinish={enterWorkshop}
         />
       )}

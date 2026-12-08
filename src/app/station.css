@@ -1,38 +1,10 @@
-.chapter-arrival {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  overflow-y: auto;
-  display: flex;
-  align-items: center;
-  padding: clamp(24px, 6vw, 100px);
-  background:
-    linear-gradient(90deg, #101f23f5, #101f23bc 48%, #101f2333),
-    url('/art/station/station-v1.webp') center / cover;
+@media (max-width: 600px) and (orientation: portrait) {
+  .station-arrival-film .film-caption {
+    top: min(calc(50% + 28.125vw + 12px), calc(100% - 5rem));
+    bottom: auto;
+  }
 }
-.arrival-copy {
-  max-width: 580px;
-}
-.arrival-copy h1 {
-  font-family: 'Lora', Georgia, serif;
-  font-size: clamp(36px, 5vw, 64px);
-  line-height: 1.15;
-  margin: 18px 0 24px;
-  color: #fff0d1;
-}
-.arrival-copy p {
-  font-size: 18px;
-  line-height: 1.65;
-}
-.arrival-topic {
-  color: #dfc18b;
-}
-.arrival-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-}
+
 .station-speaker-name {
   display: block;
   color: #e5c58b;
@@ -193,25 +165,6 @@
   color: #d1d7c9;
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .chapter-arrival {
-    padding: 20px 36px;
-    align-items: safe center;
-  }
-  .arrival-copy {
-    max-width: 650px;
-  }
-  .arrival-copy h1 {
-    font-size: 34px;
-    margin: 10px 0;
-  }
-  .arrival-copy p {
-    font-size: 15px;
-    line-height: 1.4;
-    margin: 9px 0;
-  }
-  .arrival-actions {
-    margin-top: 14px;
-  }
   .message-context {
     top: 59px;
     padding: 5px 10px;
@@ -271,15 +224,6 @@
   }
   .station-map-title p {
     font-size: 12px;
-  }
-  .chapter-arrival {
-    padding: 28px 22px;
-  }
-  .arrival-copy p {
-    font-size: 16px;
-  }
-  .arrival-actions {
-    flex-direction: column;
   }
   .message-context {
     top: 112px;

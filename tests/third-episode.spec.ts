@@ -1,21 +1,10 @@
-import { selectEpisodeFromMenu } from './helpers/workshop';
-import { expect, test, type Page } from '@playwright/test';
-
-const talk = (page: Page) =>
-  page.getByRole('region', { name: 'Разговор с котом' });
-const field = (page: Page) =>
-  page.getByRole('group', { name: /^Игровое поле/ });
-async function finishTalk(page: Page, action: string) {
-  while (
-    await talk(page)
-      .getByRole('button', { name: 'Дальше', exact: true })
-      .count()
-  )
-    await talk(page)
-      .getByRole('button', { name: 'Дальше', exact: true })
-      .click();
-  await talk(page).getByRole('button', { name: action, exact: true }).click();
-}
+import {
+  field,
+  finishTalk,
+  selectEpisodeFromMenu,
+  talk,
+} from './helpers/workshop';
+import { expect, test } from '@playwright/test';
 
 test('third request: learn an, explain its sound, undo and revisit all episodes', async ({
   page,

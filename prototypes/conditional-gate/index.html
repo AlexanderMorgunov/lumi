@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Люми · Калитка у фонаря</title>
+    <link rel="stylesheet" href="../live-sign/prototype.css" />
+    <link rel="stylesheet" href="prototype.css" />
+    <script type="module" src="prototype.ts"></script>
+  </head>
+  <body>
+    <main class="junction conditional-gate" id="junction">
+      <header class="hud">
+        <h1>Калитка у фонаря</h1>
+        <nav aria-label="Игровые панели">
+          <button id="journal-button" type="button">Журнал</button>
+          <button id="menu-button" type="button" aria-label="Меню и пауза">
+            ☰
+          </button>
+        </nav>
+      </header>
+      <div class="brief">
+        <p class="objective" id="objective">Забери сумку.</p>
+        <div class="command" id="gate-command">
+          <p class="phrase" lang="en">
+            If the lamp is <b id="condition">…</b>, open the gate.
+          </p>
+          <p class="readout">
+            <span id="lamp-status">Фонарь погашен</span>
+            <span id="gate-status">Калитка закрыта</span>
+          </p>
+        </div>
+      </div>
+      <section id="scene" class="scene" tabindex="0" aria-label="Игровое поле">
+        <div id="board" class="board" aria-hidden="true">
+          <div id="cells" class="cells"></div>
+          <div class="piece slot" id="condition-slot"></div>
+          <div class="piece plate" id="plate"><span>Плита</span></div>
+          <div class="piece word" id="on"><b lang="en">on</b></div>
+          <div class="piece word" id="off"><b lang="en">off</b></div>
+          <div class="piece lamp" id="lamp">
+            <img src="/art/journey/road-lantern-unlit-v1.webp" alt="" />
+            <img
+              class="lit"
+              src="/art/journey/road-lantern-lit-v1.webp"
+              alt=""
+            />
+          </div>
+          <img
+            class="piece bag"
+            id="bag"
+            src="/art/props/travel-bag-v1.webp"
+            alt=""
+          />
+          <div class="piece hero" id="hero"></div>
+        </div>
+        <p class="sr-only" id="positions"></p>
+      </section>
+      <p class="feedback" id="feedback" role="status"></p>
+      <footer class="hud-bottom">
+        <div class="movement">
+          <div
+            class="directions"
+            role="group"
+            aria-label="Направления движения"
+          >
+            <button
+              class="up"
+              data-direction="up"
+              type="button"
+              aria-label="Вверх"
+            >
+              ↑
+            </button>
+            <button
+              class="left"
+              data-direction="left"
+              type="button"
+              aria-label="Влево"
+            >
+              ←
+            </button>
+            <button
+              class="down"
+              data-direction="down"
+              type="button"
+              aria-label="Вниз"
+            >
+              ↓
+            </button>
+            <button
+              class="right"
+              data-direction="right"
+              type="button"
+              aria-label="Вправо"
+            >
+              →
+            </button>
+            <button
+              class="grab"
+              id="grab"
+              type="button"
+              aria-label="Захватить или отпустить табличку"
+              aria-keyshortcuts="E"
+              aria-pressed="false"
+            >
+              <span class="grab-icon" aria-hidden="true"></span
+              ><kbd aria-hidden="true">E</kbd>
+            </button>
+          </div>
+          <small class="keyboard-tip">WASD / ↑↓←→</small>
+        </div>
+        <div class="actions">
+          <button
+            id="undo"
+            type="button"
+            aria-label="Отмена"
+            aria-keyshortcuts="Z"
+          >
+            <span aria-hidden="true">↶</span>
+            <span class="undo-label">Отмена</span>
+            <kbd aria-hidden="true">Z</kbd>
+          </button>
+        </div>
+      </footer>
+      <dialog id="journal" aria-labelledby="journal-title">
+        <form method="dialog">
+          <h2 id="journal-title">Команда с условием</h2>
+          <p>
+            <b lang="en">If</b> означает «если». В этих командах часть до
+            запятой задаёт условие, а часть после запятой говорит, что сделать.
+          </p>
+          <ul>
+            <li>
+              <b lang="en">If the lamp is on, open the gate.</b> — Если фонарь
+              горит, открой калитку.
+            </li>
+            <li>
+              <b lang="en">If the lamp is off, open the gate.</b> — Если фонарь
+              погашен, открой калитку.
+            </li>
+          </ul>
+          <p>
+            Фонарь горит, пока Люми стоит на плите. Калитка ждёт, пока условие
+            выполнится. Открывшись, она остаётся открытой.
+          </p>
+          <div class="dialog-actions">
+            <button class="primary" autofocus>К полю</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="menu" aria-labelledby="menu-title">
+        <form method="dialog">
+          <h2 id="menu-title">Пауза</h2>
+          <p>WASD или стрелки — шаг, E или значок — захват, Z — отмена.</p>
+          <div class="dialog-actions">
+            <button id="restart" type="button">Начать заново</button>
+            <button class="primary" autofocus>Продолжить</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

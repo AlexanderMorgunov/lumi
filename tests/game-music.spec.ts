@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { observeFilmAudio } from './helpers/film-audio';
 import { field, talk } from './helpers/workshop';
 
 declare global {
@@ -172,6 +173,83 @@ test('station has its own music, returns from map at the saved time and respects
   await page.getByRole('button', { name: /^Настройки/ }).click();
   await page.getByRole('checkbox', { name: 'Музыка меню и главы' }).uncheck();
   await expect.poll(async () => (await read(page)).playing).toBe(false);
+});
+
+test('station film music follows the video, can be muted separately and gives way to the chapter track', async ({
+  page,
+}) => {
+  await observe(page);
+  await observeFilmAudio(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/tests/fixtures/station.html');
+  await page.getByRole('button', { name: /Карта фонарей/ }).click();
+  await playing(page, 'the-road-is-sleeping');
+  await page
+    .getByRole('combobox', { name: 'Глава путешествия' })
+    .selectOption('1');
+  await page.getByRole('button', { name: /^Эпизод 1: Имя/ }).click();
+  await page.getByRole('button', { name: 'Перейти к эпизоду' }).click();
+  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  const road = page.getByRole('region', { name: 'Дорога к станции' });
+  const movie = road.locator('video');
+  const soundtrack = () =>
+    page.evaluate(() =>
+      window.soundscapeProbe.sources
+        .filter(({ active }) => active)
+        .map(({ offset, node }) => ({
+          offset,
+          stereo: node.buffer?.numberOfChannels === 2,
+        })),
+    );
+  await page.getByRole('button', { name: 'Смотреть историю' }).click();
+  await expect.poll(soundtrack).toHaveLength(1);
+  await expect
+    .poll(() => movie.evaluate((v: HTMLVideoElement) => !v.muted && !v.paused))
+    .toBe(true);
+
+  const pause = road.getByRole('button', { name: 'Пауза', exact: true });
+  const resume = page.getByRole('button', { name: 'Продолжить', exact: true });
+  const narrator = page.getByRole('checkbox', { name: 'Голос рассказчика' });
+  const music = page.getByRole('checkbox', { name: 'Музыка', exact: true });
+  await pause.click();
+  await expect.poll(soundtrack).toHaveLength(0);
+  await narrator.uncheck();
+  await resume.click();
+  await expect.poll(soundtrack).toHaveLength(1);
+  await expect
+    .poll(() => movie.evaluate((v: HTMLVideoElement) => v.muted && !v.paused))
+    .toBe(true);
+  await movie.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 3;
+  });
+  await expect(road.locator('.film-caption')).toHaveText(
+    'Кот остался греться у окна.',
+  );
+
+  await pause.click();
+  await music.uncheck();
+  await narrator.check();
+  await resume.click();
+  await expect
+    .poll(() => movie.evaluate((v: HTMLVideoElement) => !v.muted && !v.paused))
+    .toBe(true);
+  await expect.poll(soundtrack).toHaveLength(0);
+
+  await pause.click();
+  await music.check();
+  await movie.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 8;
+  });
+  await resume.click();
+  await expect
+    .poll(soundtrack)
+    .toEqual([{ offset: expect.any(Number), stereo: true }]);
+  expect((await soundtrack())[0]?.offset).toBeGreaterThanOrEqual(8);
+  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  await pause.click();
+  await page.getByRole('button', { name: 'Пропустить ролик' }).click();
+  await expect.poll(soundtrack).toHaveLength(0);
+  await playing(page, 'letters-in-the-rain');
 });
 
 test('host and visibility pauses stop streamed music; closed never restarts', async ({

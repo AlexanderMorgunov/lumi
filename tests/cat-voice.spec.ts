@@ -1,6 +1,55 @@
 import { expect, test } from '@playwright/test';
 import { field, finishTalk, talk } from './helpers/workshop';
-import { activeCat, observeAudio } from './helpers/cat-audio';
+import { activeCat, expectCatLine, observeAudio } from './helpers/cat-audio';
+
+test('auto advances after voice completion and waits on the last line', async ({
+  page,
+}, info) => {
+  await observeAudio(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Сразу в мастерскую' }).click();
+  const dialogue = talk(page);
+  const auto = dialogue.getByRole('button', { name: 'Автопереход' });
+  const count = dialogue.locator('.dialogue-count');
+  const finish = async (id: string) => {
+    await expectCatLine(page, id);
+    await page.evaluate((id) => {
+      const current = window.voiceTestPlayers.find(
+        (player) => player.src.includes(`/${id}-`) && !player.paused,
+      );
+      if (!current) throw new Error('Expected a playing dialogue line');
+      current.currentTime = Math.max(0, current.duration - 0.15);
+    }, id);
+    await expect.poll(() => activeCat(page)).toBe(0);
+  };
+
+  await expect(count).toHaveText('1 / 2');
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  if (info.project.name === 'mobile')
+    await page.setViewportSize({ width: 568, height: 320 });
+  await expect(auto).toBeInViewport();
+  await page.screenshot({
+    path: `artifacts/qa/dialogue-auto-${info.project.name}.png`,
+  });
+  await finish('ep01-meet-01');
+  await expect(count).toHaveText('2 / 2');
+  await expect(dialogue).toBeFocused();
+  await expect(auto).toHaveCount(0);
+  await finish('ep01-meet-02');
+  await page.waitForTimeout(1100);
+  await expect(count).toHaveText('2 / 2');
+
+  await dialogue.getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  await dialogue.getByRole('button', { name: 'Повторить реплику' }).click();
+  await finish('ep01-meet-01');
+  await page.waitForTimeout(1100);
+  await expect(count).toHaveText('1 / 2');
+  await auto.click();
+  await finish('ep01-meet-01');
+  await expect(count).toHaveText('2 / 2');
+  await expect(auto).toHaveCount(0);
+});
 
 test('first episode speaks, repeats, mutes independently and never resumes an old line', async ({
   page,

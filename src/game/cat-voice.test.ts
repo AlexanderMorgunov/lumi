@@ -204,7 +204,26 @@ it('obsolete play rejections and completion cannot clear a newer line', async ()
   await Promise.resolve();
   expect(audio.getSnapshot()).toMatchObject({
     catPlaying: 'next-line',
+    catFinished: null,
     catMessage: '',
+  });
+  dispose();
+});
+
+it('publishes a finished line only after its recording ends', () => {
+  const audio = createGameAudio();
+  const dispose = audio.mount();
+  audio.playCat(clip);
+  expect(audio.getSnapshot().catFinished).toBeNull();
+  TestAudio.instances[0]!.onended!();
+  expect(audio.getSnapshot()).toMatchObject({
+    catPlaying: null,
+    catFinished: clip.id,
+  });
+  audio.setCatEnabled(false);
+  expect(audio.getSnapshot()).toMatchObject({
+    catAutoAdvance: false,
+    catFinished: null,
   });
   dispose();
 });

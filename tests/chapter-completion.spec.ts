@@ -331,13 +331,14 @@ test('completes voiced episodes 8–12 through real controls with linked objects
     await talk(page)
       .getByRole('button', { name: 'Дальше', exact: true })
       .click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page
     .getByRole('button', { name: 'Отправиться на станцию', exact: true })
     .click();
   await expect(
     page.getByRole('region', { name: 'Дорога к станции' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Подойти к станции →' }).click();
+  await page.getByRole('button', { name: 'Пропустить ролик' }).click();
   await expect(field(page)).toHaveAttribute('data-level-id', 'chapter-02-01');
   await expect(
     page.getByRole('region', { name: 'Разговор с Тиком' }),

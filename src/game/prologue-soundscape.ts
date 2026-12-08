@@ -1,4 +1,5 @@
 export type SoundscapeLayer = 'music' | 'effects';
+export type SoundscapeFiles = { music: string; effects?: string };
 type Track = {
   enabled: boolean;
   buffer?: AudioBuffer;
@@ -11,7 +12,7 @@ type Track = {
 // The video owns time. Background buffers never continue independently of it.
 export function createPrologueSoundscape(
   video: HTMLVideoElement,
-  urls: Record<SoundscapeLayer, string>,
+  urls: SoundscapeFiles,
   onUnavailable: (layer: SoundscapeLayer) => void,
 ) {
   const abort = new AbortController();
@@ -23,7 +24,9 @@ export function createPrologueSoundscape(
     music: { enabled: true, startedAt: 0, offset: 0, rate: 1 },
     effects: { enabled: true, startedAt: 0, offset: 0, rate: 1 },
   };
-  const layers: SoundscapeLayer[] = ['music', 'effects'];
+  const layers: SoundscapeLayer[] = urls.effects
+    ? ['music', 'effects']
+    : ['music'];
   const reported = new Set<SoundscapeLayer>();
   function unavailable(layer: SoundscapeLayer) {
     if (!live || reported.has(layer)) return;
@@ -125,7 +128,9 @@ export function createPrologueSoundscape(
   if (context) {
     const decoder = context;
     for (const layer of layers) {
-      void fetch(urls[layer], { signal: abort.signal })
+      const url = urls[layer];
+      if (!url) continue;
+      void fetch(url, { signal: abort.signal })
         .then(async (response) => {
           if (!response.ok) throw new Error('Missing background audio');
           const buffer = await decoder.decodeAudioData(
