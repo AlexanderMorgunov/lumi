@@ -7,7 +7,9 @@ import { stationObjectsReflection } from './station-objects';
 import { stationNextEpisodes, stationNextReflections } from './station-next';
 import { departureEpisodes, departureReflections } from './station-departure';
 import { finaleEpisodes, finaleReflections } from './station-finale';
+import { gardenEpisodes, gardenReflections } from './garden-chapter';
 export type EpisodeId =
+  | keyof typeof gardenEpisodes
   | keyof typeof finaleEpisodes
   | keyof typeof departureEpisodes
   | keyof typeof stationNextEpisodes
@@ -26,6 +28,7 @@ export type EpisodeId =
   | 'theApple'
   | keyof typeof closingEpisodes;
 export type MeaningChoice =
+  | (typeof gardenReflections)[keyof typeof gardenReflections]['choices'][number]['id']
   | (typeof finaleReflections)[keyof typeof finaleReflections]['choices'][number]['id']
   | (typeof departureReflections)[keyof typeof departureReflections]['choices'][number]['id']
   | (typeof stationNextReflections)[keyof typeof stationNextReflections]['choices'][number]['id']
@@ -92,6 +95,22 @@ export const nextEpisodes: Record<EpisodeId, EpisodeId | null> = {
   'chapter-02-18': 'chapter-02-19',
   'chapter-02-19': 'chapter-02-20',
   'chapter-02-20': null,
+  'chapter-03-01': 'chapter-03-02',
+  'chapter-03-02': 'chapter-03-03',
+  'chapter-03-03': 'chapter-03-04',
+  'chapter-03-04': 'chapter-03-05',
+  'chapter-03-05': 'chapter-03-06',
+  'chapter-03-06': 'chapter-03-07',
+  'chapter-03-07': 'chapter-03-08',
+  'chapter-03-08': 'chapter-03-09',
+  'chapter-03-09': 'chapter-03-10',
+  'chapter-03-10': 'chapter-03-11',
+  'chapter-03-11': 'chapter-03-12',
+  'chapter-03-12': 'chapter-03-13',
+  'chapter-03-13': 'chapter-03-14',
+  'chapter-03-14': 'chapter-03-15',
+  'chapter-03-15': 'chapter-03-16',
+  'chapter-03-16': null,
   cat: 'key',
   key: 'apple',
   apple: 'egg',
@@ -107,7 +126,14 @@ export const nextEpisodes: Record<EpisodeId, EpisodeId | null> = {
   chapterFinale: null,
 };
 
+export function nextJourneyEpisode(episode: EpisodeId): EpisodeId | null {
+  if (episode === 'chapterFinale') return 'chapter-02-01';
+  if (episode === 'chapter-02-20') return 'chapter-03-01';
+  return nextEpisodes[episode];
+}
+
 export const episodes = {
+  ...gardenEpisodes,
   ...finaleEpisodes,
   ...departureEpisodes,
   ...stationNextEpisodes,
@@ -383,6 +409,7 @@ export const eggChoices: typeof meaningChoices = [
 ];
 
 export const reflections = {
+  ...gardenReflections,
   ...departureReflections,
   ...finaleReflections,
   ...stationNextReflections,

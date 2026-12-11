@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-11",
+  "provider": "Codex built-in imagegen",
+  "prompt": "Create a finished background painting for the chapter-select road map of a cozy hand-painted European storybook exploration game 'Lantern and Moss'. Distant elevated three-quarter diorama view of the ENTIRE signpost garden after rain at blue hour, in quiet desaturated teal woodland, mossy low walls, fern beds, small white flowers, irregular paving, reflections in wet earth, tiny warm golden greenhouse windows. Viewed high enough that benches and paths are small in the landscape. Broad continuous switchback dirt road, with an empty walkable surface; enough space for interactive lamp sprites to be overlaid later. NO painted lanterns anywhere, no pathway lights, no markers, no numbers, no text, no characters, no UI, no border. Subtle painterly textures and softly lit shapes, actual detailed game environment illustration, edge to edge, no text or panels. Upper left corner quiet dark foliage for a title overlay. Save actual bitmap to the usual generated image output.",
+  "assets": [
+    {
+      "file": "garden-road-wide-v1.webp",
+      "source": "generated_images/01a264bd-8318-7fa3-8702-00f5bf9406a0/exec-a340dd43-769f-460d-95c9-ce5bf0db52ea.png",
+      "composition": "Wide panoramic landscape image 2:1. One small glass greenhouse at bottom left and small open wooden east gate at far upper right. The path starts by greenhouse, sweeps right across lower quarter of the painting, makes a big hairpin at the far right, sweeps back left across middle of composition, then curves around at far left, sweeps right again across upper quarter, up to distant gate. Three spacious CLEAR left-right runs. No extra paths. Stream down outer right edge.",
+      "export": "ffmpeg libwebp quality 87, width 1774"
+    },
+    {
+      "file": "garden-road-portrait-v1.webp",
+      "source": "generated_images/01a264bd-8318-7fa3-8702-00f5bf9406a0/exec-b5a8adcd-d0c6-4de1-b7da-5c40d206e06f.png",
+      "composition": "Portrait 2:3 vertical image. One small greenhouse at bottom left corner, tiny wooden gate near upper left at end of road. One S-shaped switchback trail with FOUR broad sweeps for four rows of interactive markers. Starts from lower left at x10% y90%, crosses to right x88% y86%, turns upward at right, runs back left through x60% y73% and x12% y69%, turns at left, sweeps right through x58% y55% and x90% y53%, turns up at right then crosses back left at y35% toward an east gate at x15% y29%. Quiet upper quarter of frame. Clearly separated horizontal runs winding between planted islands. No other paths.",
+      "export": "ffmpeg libwebp quality 87, width 768"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { episodes, type EpisodeId, type MeaningChoice } from './episodes';
 import { expandContraction, isContraction } from './contractions';
+import { deviceOpen } from './garden-live';
 import {
   expandExchange,
   exchangeForm,
@@ -53,6 +54,7 @@ export type Evaluation = {
   referentId?: string;
 };
 export type Attempt = Evaluation & { words: string[]; levelId: string };
+export const recoveryThreshold = 3;
 export type Feedback =
   | 'start'
   | 'move'
@@ -81,6 +83,7 @@ export type PuzzleState = Room & {
   explanations: MeaningChoice[];
   history: Room[];
   attempts: Attempt[];
+  recovery: Partial<Record<string, { failures: number; checked: boolean }>>;
   hintUsed: boolean;
   feedback: Feedback;
   revision: number;
@@ -129,6 +132,7 @@ export function createPuzzle(
     pieces: definition.pieces.map((piece) => ({ ...piece })),
     history: [],
     attempts: [],
+    recovery: {},
     hintUsed: false,
     feedback: 'start',
     revision: 0,
@@ -149,6 +153,20 @@ export function isWall(p: Position, level: LevelDefinition) {
     level.walls.some((w) => samePosition(w, p))
   );
 }
+
+function blocksMove(p: Position, state: PuzzleState) {
+  return (
+    isWall(p, state.definition) ||
+    Boolean(
+      state.definition.liveRoute?.devices.some(
+        (device) =>
+          device.passage &&
+          samePosition(p, device.passage) &&
+          !deviceOpen(device, state.pieces),
+      ),
+    )
+  );
+}
 const grabDirections = ['up', 'down', 'left', 'right'] as const;
 
 function adjacentWord(state: Room, direction: Direction) {
@@ -163,8 +181,7 @@ function heldStep(state: PuzzleState, direction: Direction, wordId: string) {
   if (!word) return null;
   const hero = add(state, offsets[direction]);
   const target = add(word, offsets[direction]);
-  if (isWall(hero, state.definition) || isWall(target, state.definition))
-    return 'grab-wall';
+  if (blocksMove(hero, state) || blocksMove(target, state)) return 'grab-wall';
   if (
     state.pieces.some(
       (piece) =>
@@ -212,7 +229,10 @@ export function readPhrase(state: Room): string[] {
     const piece = state.pieces.find((p) => samePosition(p, slot));
     return piece?.kind === 'word' ? piece.word : '';
   });
-  if (state.definition.message?.exchange) {
+  if (
+    state.definition.message?.exchange ||
+    state.definition.allowShorterAnswers
+  ) {
     let start = 0;
     let end = words.length;
     while (
@@ -307,7 +327,12 @@ export function evaluateWords(
     };
   if (
     (words.length !== definition.slots.length &&
-      !(definition.optionalLeadingArticle && words.length === 1)) ||
+      !(definition.optionalLeadingArticle && words.length === 1) &&
+      !(
+        definition.allowShorterAnswers &&
+        words.length >= 2 &&
+        words.length < definition.slots.length
+      )) ||
     words.some((word) => !word)
   )
     return { ...base, form: 'incomplete' };
@@ -351,6 +376,11 @@ export function evaluatePhrase(state: Room): Evaluation {
       const context = state.definition.message;
       if (!context) return { ...evaluation, goal: false };
       if (context.exchange) return exchangeMeaning(context, words);
+      if (context.intent === 'label-context')
+        return {
+          ...evaluation,
+          referentId: state.reference?.indicatedId ?? undefined,
+        };
       const speaker = context.people[context.speaker];
       if (
         ((context.intent === 'introduce-self' ||
@@ -573,12 +603,72 @@ export function reducePuzzle(
   state: PuzzleState,
   action: PuzzleAction | StageAction,
 ): PuzzleState {
+  let next = updatePuzzle(state, action);
+  if (next === state) return next;
+  const route = next.definition.liveRoute;
+  if (route && action.type === 'move' && !state.completed) {
+    const carrying =
+      next.deliveredItem ||
+      Boolean(route.pickup && samePosition(next, route.pickup));
+    const completed =
+      samePosition(next, route.exit) &&
+      (route.pickup
+        ? carrying
+        : route.devices.every((device) => deviceOpen(device, next.pieces)));
+    if (carrying !== next.deliveredItem || completed) {
+      next = {
+        ...next,
+        deliveredItem: carrying,
+        completed,
+        feedback: completed ? 'success' : next.feedback,
+      };
+    }
+  }
+  const level = next.definition.id;
+  const progress = next.recovery[level];
+  if (progress?.failures === recoveryThreshold) return next;
+
+  if (action.type === 'apply') {
+    const attempt = next.attempts.at(-1);
+    if (
+      progress?.checked ||
+      !attempt?.inReadingFrame ||
+      attempt.goal ||
+      attempt.form === 'incomplete'
+    )
+      return next;
+    return {
+      ...next,
+      recovery: {
+        ...next.recovery,
+        [level]: { failures: (progress?.failures ?? 0) + 1, checked: true },
+      },
+    };
+  }
+  if (
+    progress?.checked &&
+    (state.definition !== next.definition ||
+      (next.pieces !== state.pieces &&
+        !matches(readPhrase(state), readPhrase(next))))
+  )
+    return {
+      ...next,
+      recovery: { ...next.recovery, [level]: { ...progress, checked: false } },
+    };
+  return next;
+}
+
+function updatePuzzle(
+  state: PuzzleState,
+  action: PuzzleAction | StageAction,
+): PuzzleState {
   const revision = state.revision + 1;
   if (action.type === 'reset')
     return {
       ...createPuzzle(state.episode, state.rootDefinition),
       explanations: state.explanations,
       attempts: state.attempts,
+      recovery: state.recovery,
       hintUsed: state.hintUsed,
       feedback: 'reset',
       revision,
@@ -611,12 +701,17 @@ export function reducePuzzle(
       messages: state.messages,
       history: [...state.history, snapshot(state)],
       attempts: state.attempts,
+      recovery: state.recovery,
       explanations: state.explanations,
       hintUsed: state.hintUsed,
       revision,
     };
   }
-  if (state.completed) return state;
+  if (
+    state.completed ||
+    (state.definition.liveRoute && action.type === 'apply')
+  )
+    return state;
   if (action.type === 'grab') {
     if (state.grab)
       return { ...state, grab: null, feedback: 'grab-release', revision };
@@ -644,10 +739,12 @@ export function reducePuzzle(
     )?.effect;
     const message = state.definition.message;
     const isMessage = effect?.type === 'record-message';
+    const referenceOutcome = state.definition.referenceOutcome;
     const describedObject =
       isMessage &&
       (message?.intent === 'describe-object' ||
-        message?.intent === 'label-group')
+        message?.intent === 'label-group' ||
+        message?.intent === 'label-context')
         ? state.reference?.objects.find(
             (object) => object.id === evaluation.referentId,
           )
@@ -690,6 +787,9 @@ export function reducePuzzle(
                       audienceLabel: message.exchange.audienceLabel,
                     }
                   : {}),
+                ...(message.audienceLabel
+                  ? { audienceLabel: message.audienceLabel }
+                  : {}),
                 ...(message.subject ? { subject: message.subject } : {}),
                 ...(describedObject
                   ? {
@@ -702,7 +802,8 @@ export function reducePuzzle(
                   : {}),
                 text: message.exchange
                   ? exchangeText(readPhrase(state))
-                  : readPhrase(state).join(' '),
+                  : readPhrase(state).join(' ') + (message.question ? '?' : ''),
+                ...(message.question ? { question: true } : {}),
                 ...(message.exchange?.act === 'question'
                   ? { question: true, reply: exchangeReply(message.exchange) }
                   : {}),
@@ -716,32 +817,46 @@ export function reducePuzzle(
           ]
         : state.inventory,
       reference:
-        evaluation.goal &&
-        !isMessage &&
-        evaluation.referentId &&
-        state.reference
+        evaluation.goal && referenceOutcome && state.reference
           ? {
               ...state.reference,
-              indicatedId: evaluation.referentId,
-              knownIds: [
-                ...new Set([
-                  ...state.reference.knownIds,
-                  evaluation.referentId,
-                ]),
-              ],
               objects: state.reference.objects.map((object) =>
-                object.id === evaluation.referentId
+                object.id === referenceOutcome.id
                   ? {
                       ...object,
-                      location:
-                        effect?.type === 'select'
-                          ? 'selected'
-                          : (destination ?? 'bag'),
+                      label: referenceOutcome.label,
+                      location: referenceOutcome.location ?? object.location,
+                      detail: referenceOutcome.detail,
                     }
                   : object,
               ),
             }
-          : state.reference,
+          : evaluation.goal &&
+              !isMessage &&
+              evaluation.referentId &&
+              state.reference
+            ? {
+                ...state.reference,
+                indicatedId: evaluation.referentId,
+                knownIds: [
+                  ...new Set([
+                    ...state.reference.knownIds,
+                    evaluation.referentId,
+                  ]),
+                ],
+                objects: state.reference.objects.map((object) =>
+                  object.id === evaluation.referentId
+                    ? {
+                        ...object,
+                        location:
+                          effect?.type === 'select'
+                            ? 'selected'
+                            : (destination ?? 'bag'),
+                      }
+                    : object,
+                ),
+              }
+            : state.reference,
       feedback: evaluation.goal
         ? 'success'
         : !evaluation.inReadingFrame
@@ -776,13 +891,13 @@ export function reducePuzzle(
   const destination = add(state, delta);
   const pushed = new Set<Piece['id']>();
   let cursor = destination;
-  while (!isWall(cursor, state.definition)) {
+  while (!blocksMove(cursor, state)) {
     const piece = state.pieces.find((p) => samePosition(p, cursor));
     if (!piece) break;
     pushed.add(piece.id);
     cursor = add(cursor, delta);
   }
-  if (isWall(cursor, state.definition))
+  if (blocksMove(cursor, state))
     return {
       ...state,
       facing: action.direction,
@@ -802,6 +917,20 @@ export function reducePuzzle(
     feedback: pushed.size ? 'push' : 'move',
   };
 }
+const recoverySoundWords: Partial<Record<EpisodeId, string>> = {
+  key: 'key',
+  choiceKey: 'key',
+  apple: 'apple',
+  choiceApple: 'apple',
+  egg: 'egg',
+};
+
+export function recoveryHint(state: PuzzleState): string {
+  const word = recoverySoundWords[state.episode];
+  if (word) return `Произнеси ${word}. С какого звука начинается слово?`;
+  return feedbackText(state);
+}
+
 export function feedbackText(state: PuzzleState): string {
   if (state.definition.presentation) {
     if (state.feedback === 'hint') return state.definition.presentation.hint;
@@ -836,6 +965,8 @@ export function feedbackText(state: PuzzleState): string {
         return 'Поставь слова рядом, без пустых клеток между ними. I’m Lumi занимает две клетки, I am Lumi — три. Пустую клетку можно оставить с любого края.';
       if (state.definition.optionalLeadingArticle)
         return 'Поставь название предметов в правую клетку рамки. Слева можно поставить артикль или оставить место пустым — реши по смыслу просьбы.';
+      if (state.definition.allowShorterAnswers)
+        return 'Поставь слова подряд. При коротком ответе свободную клетку можно оставить с края рамки.';
       return 'Заполни все клетки рамки словами. Сейчас сочетание ещё не собрано.';
     case 'order':
       return 'Слова в рамке стоят в неверном порядке. Проверь порядок по правилу в журнале.';

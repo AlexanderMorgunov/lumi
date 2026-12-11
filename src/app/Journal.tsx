@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { PuzzleState } from '../domain/puzzle';
 import { exchangeStatus } from '../domain/station-exchange';
 import { art } from './Prologue';
@@ -64,6 +64,7 @@ export function Journal({
   onBack,
   section,
   onSection,
+  openRule,
   scroll,
   onScroll,
 }: {
@@ -72,15 +73,39 @@ export function Journal({
   onClose: () => void;
   onBack?: () => void;
   section: 'lesson' | 'controls';
+  openRule: boolean;
   onSection: (section: 'lesson' | 'controls') => void;
   scroll: RefObject<Record<'lesson' | 'controls', number>>;
   onScroll: (section: 'lesson' | 'controls', top: number) => void;
 }) {
   const level = room.definition;
   const reading = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (reading.current) reading.current.scrollTop = scroll.current[section];
-  }, [scroll, section]);
+  const rule = useRef<HTMLDetailsElement>(null);
+  const appleRule = useRef<HTMLElement>(null);
+  const currentRule = level.presentation
+    ? 'presentation'
+    : room.reference
+      ? 'reference'
+      : room.episode === 'choiceKey' || room.episode === 'choiceApple'
+        ? 'choice'
+        : room.episode === 'egg' || room.episode === 'apple'
+          ? room.episode
+          : 'general';
+  useEffect(() => {
+    // The native dialog must be open before its reading pane can scroll.
+    const frame = requestAnimationFrame(() => {
+      const container = reading.current;
+      if (!container) return;
+      const target = rule.current ?? appleRule.current;
+      if (openRule && section === 'lesson' && target) {
+        if (target instanceof HTMLDetailsElement) target.open = true;
+        container.scrollTop +=
+          target.getBoundingClientRect().top -
+          container.getBoundingClientRect().top;
+      } else container.scrollTop = scroll.current[section];
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [currentRule, openRule, scroll, section]);
   return (
     <>
       <PanelHeader
@@ -142,7 +167,9 @@ export function Journal({
                     </>
                   )}{' '}
                   {(level.message.intent === 'describe-object' ||
-                    level.message.intent === 'label-group') && (
+                    level.message.intent === 'label-group' ||
+                    (level.message.intent === 'label-context' &&
+                      room.reference?.indicatedId)) && (
                     <>
                       О чём:{' '}
                       {room.reference?.objects.find(
@@ -185,7 +212,8 @@ export function Journal({
                           :{' '}
                           <span lang="en">
                             {message.text}
-                            {level.message!.intent === 'label-group'
+                            {level.message!.intent === 'label-group' ||
+                            level.setting
                               ? ''
                               : message.question
                                 ? '?'
@@ -207,7 +235,9 @@ export function Journal({
                 {room.definition.presentation.introduction.map((line) => (
                   <p key={line}>{line}</p>
                 ))}
-                <details>
+                <details
+                  ref={currentRule === 'presentation' ? rule : undefined}
+                >
                   <summary>
                     {level.message?.intent === 'label-group'
                       ? 'Правило подписи'
@@ -244,7 +274,7 @@ export function Journal({
                     </li>
                   ))}
                 </ul>
-                <details>
+                <details ref={currentRule === 'reference' ? rule : undefined}>
                   <summary>Правило the и отличие от a/an</summary>
                   {room.episode === 'theApple' ? (
                     <p>{theAppleRule}</p>
@@ -303,7 +333,7 @@ export function Journal({
                       : 'Одно яблоко уже в сумке помощника рядом с ключом; два остались на столе.'}
                   </p>
                 )}
-                <details>
+                <details ref={currentRule === 'choice' ? rule : undefined}>
                   <summary>Вспомнить правило a/an</summary>
                   <p>{choiceRule}</p>
                 </details>
@@ -325,7 +355,7 @@ export function Journal({
               </section>
             )}
             {room.episode === 'apple' && (
-              <section>
+              <section ref={currentRule === 'apple' ? appleRule : undefined}>
                 <div className="lesson-example">
                   <img
                     src={`${art}props/apple-v1.png`}
@@ -369,13 +399,13 @@ export function Journal({
                 {room.completed && (
                   <p>Одно яйцо уже в сумке. Остальные два остались на столе.</p>
                 )}
-                <details>
+                <details ref={currentRule === 'egg' ? rule : undefined}>
                   <summary>Вспомнить правило a/an</summary>
                   <p>{eggRule}</p>
                 </details>
               </section>
             )}
-            <details>
+            <details ref={currentRule === 'general' ? rule : undefined}>
               <summary>Правило и слова</summary>
               <RuleContent />
             </details>
@@ -407,8 +437,8 @@ export function Journal({
               </p>
               <p>
                 E или значок рядом со стрелками — захватить или отпустить
-                соседнюю табличку. Подсвечены направления, в которых Люми и
-                табличка могут сделать шаг вместе.
+                соседнюю табличку. Когда Люми держит её, подсвечены направления,
+                в которых они могут сделать шаг вместе.
               </p>
               <p>
                 На телефоне удобнее играть в альбомной ориентации. Крестовина

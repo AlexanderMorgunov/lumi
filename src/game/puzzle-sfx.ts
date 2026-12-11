@@ -12,6 +12,8 @@ export function puzzleEffect(
   action: PuzzleAction,
 ): GameEffect | undefined {
   if (before === next) return;
+  if (!before.completed && next.completed && next.definition.liveRoute)
+    return 'success';
   if (action.type === 'move') {
     if (['blocked', 'grab-wall', 'grab-obstacle'].includes(next.feedback))
       return 'blocked';

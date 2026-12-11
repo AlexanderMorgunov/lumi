@@ -1,0 +1,100 @@
+{
+  "provider": "OpenAI ImageGen via Codex",
+  "version": 1,
+  "date": "2026-11-30",
+  "project": "Люми и дорога огней",
+  "assets": [
+    {
+      "files": ["finale-gate-v3.webp"],
+      "source": "exec-a3af4cd2-e28f-4ed6-bc92-9b3ad5707cd5.png",
+      "date": "2026-12-10",
+      "reference": "lit-gate-v1.webp, approved finale trail painting",
+      "export": "1664 × 936 WebP, quality 92, poster and opening shot of garden-finale-v3.mp4",
+      "prompt": "Repaint the open eastern garden gate as a sharp 16:9 storybook frame. Keep the two open doors, stone piers and three amber lights leading through the opening, framed for a fixed portrait crop. Match the damp slate and cool twilight of the following shot."
+    },
+    {
+      "files": ["finale-mill-v1.webp"],
+      "source": "exec-269e31b7-a710-4411-9af0-cc7186deb22e.png",
+      "date": "2026-12-09",
+      "reference": "lit-gate-v1.webp",
+      "export": "1600 × 900 WebP, quality 86, background of the Garden completion screen",
+      "prompt": "A calm panoramic view of a small working watermill across the stream, with a lit window and a visible wooden wheel. A damp garden path and amber lanterns lead toward the mill in cool blue twilight."
+    },
+    {
+      "files": ["signal-reflector-v1.webp"],
+      "source": "exec-6da61ac6-3b85-42c0-ad87-8ef50f11ad45.png",
+      "date": "2026-12-09",
+      "reference": "art/station/review-v1/cargo-crate.webp",
+      "export": "Trimmed WebP with alpha, up to 256 × 256",
+      "prompt": "One isolated transparent 2D game prop matching the amber oak crate in the reference. Fully open its lid and show a round upright bronze signal reflector in the dark interior. Preserve the angle, oak slats, brass corners, and two worn leather straps. Legible at game scale, with no background, floor, or text."
+    },
+    {
+      "files": [
+        "picket-fence-v1.webp",
+        "picket-gate-closed-v1.webp",
+        "picket-gate-open-v1.webp"
+      ],
+      "source": "exec-ae499e9b-ba5c-401c-b0cf-5db640b45606.png",
+      "date": "2026-12-09",
+      "reference": "alley-v1.webp",
+      "export": "Three 224 × 174 WebP sprites with alpha",
+      "prompt": "One transparent sprite atlas for a cozy hand-painted garden puzzle. Match the cool ambient light, warm weathered wood and camera of the garden reference. Three isolated objects with the same foot baseline: a repeating four-picket fence with two horizontal rails, a matching wicket gate with a diagonal brace and brass latch closed, and the same gate open with the leaf swung back edge-on next to the left post. No ground, scene, people, marks or text."
+    },
+    {
+      "files": ["terrace-v1.webp"],
+      "source": "exec-55b18e14-9499-4a03-a15b-d5e88222e8a5.png",
+      "date": "2026-12-08",
+      "reference": "alley-v1.webp",
+      "export": "1200 × 800, WebP, quality 83",
+      "prompt": "Generate a different location for the same 2D storybook game, using the attached central alley only as style, scale and perspective reference. Wide 3:2 backdrop. Lower garden terrace beside a stream at blue twilight after a storm. Open subdued wet stone paving across lower half, elevated three-quarter view like reference; at the outer left edge a low curved stone railing with moss and ferns; above the railing at upper left a clearly broken narrow wooden footbridge, dark rushing stream and a very small distant mill with a single warm window across the stream. Old wooden utility shed on the far right, path up toward garden gate. Deep cool green foliage, damp slate and local amber lamplight, painterly European storybook softness at phone scale. Environment only, no characters, no text, no UI, no grid, no bright focal objects in the lower center. Save original bitmap."
+    },
+    {
+      "files": ["east-gate-v1.webp"],
+      "source": "exec-0a097cdc-d0bf-42c9-9ed4-9eb560c98b95.png",
+      "date": "2026-12-08",
+      "reference": "alley-v1.webp",
+      "export": "1200 × 800, WebP, quality 83",
+      "prompt": "Generate a different location for the same 2D storybook game, using the attached central alley only for style/perspective. Wide 3:2 backdrop. Eastern garden gate at blue twilight after a storm. Open subdued wet stone paving across the lower half, elevated three-quarter camera like reference. Upper left is the blocked old path toward the ruined bridge, upper right an unlit overgrown alternate trail and stone gateposts with a wooden gate; upper center a large weathered wooden signpost with one arrow at top and an empty low bracket, small closed wooden utility cabinet beside it. A faint mill across the stream in a gap in distant trees. Soft painterly traditional 2D work, cool moss and foliage, warm subtle light, restrained lower center. Environment only, no characters, no text or markings on signs, no UI, no grid. The gate, sign and dark trail are scenery, with gameplay state overlaid separately. Save original bitmap."
+    },
+    {
+      "files": ["lit-gate-v1.webp"],
+      "source": "exec-aad53861-db8f-44e9-984c-4cc2393e93cd.png",
+      "date": "2026-12-08",
+      "reference": "east-gate-v1.webp",
+      "export": "1200 × 800, WebP, quality 83",
+      "prompt": "Edit this exact storybook background. Preserve the camera, image dimensions, open slab floor, blue twilight, foliage, bridge and all major silhouettes and positions. Show the AFTER state: swing both doors of the wooden gate at far right wide open inside the stone posts revealing a continuation of the mossy path beyond with three little soft glowing amber ground lanterns; install a SECOND shorter horizontal wooden arrow on the empty lower bracket of the main signpost at upper center-left pointing right toward this open path. Leave the broken bridge blocked and unlit (extinguish the small lantern by its approach). Main focus continuity with original. No characters, typography, UI or grid."
+    },
+    {
+      "files": ["wheel-v1.webp", "map-v1.webp", "lamp-v1.webp", "note-v1.webp"],
+      "source": "exec-4090b715-fbcb-430e-9f94-0055a8b5cff2.png",
+      "date": "2026-12-08",
+      "reference": "east-gate-v1.webp",
+      "export": "Four cropped sprites, WebP with alpha, quality 83",
+      "prompt": "Generate an isolated 2D game prop sprite sheet for the attached painterly cozy garden as palette/brush reference only. Transparent alpha, wide landscape 3:2, four completely separate objects with very wide clear alpha gutters arranged on strict four quadrants: TOP LEFT one upright damp dark wooden cart wheel with iron rim. TOP RIGHT one old unfolded cream parchment map with a subtle route line and tiny mill drawing, no text or letters. BOTTOM LEFT one portable warm glowing antique amber lantern with dark brass top and handle, no large external glow. BOTTOM RIGHT one folded small handwritten-note-sized paper with a moss green wax seal, blank. All fairly large, each centered in its own quadrant with 15% padding, no overlap and no shadows extending across quadrant edges. Cohesive illustrated 2D game props, readable small. No background, markup, grid, captions, or characters."
+    },
+    {
+      "files": ["greenhouse-v1.webp"],
+      "source": "exec-9549844e-8847-499a-8817-23d16172445a.png",
+      "export": "1200 × 800, WebP, quality 83",
+      "prompt": "Create ONE polished original 2D game environment background, landscape 3:2, illustration-story style, for a cozy grammar puzzle with a small living brass lantern hero. Environment only, no characters, no text, no letters, no signs with text, no UI, no grid. Location: the greenhouse and lost-and-found table, in a mossy garden of living waymarks just after rain at blue twilight. Slightly elevated camera, framed as a playable room with floor space. Antique greenhouse in rounded timber and glass, raindrops on windows, amber lamp over a small sorting counter at the far right, seedlings at the far edges, cool blue-green foliage outside and a distant dark wooden waymark visible beyond glass, damp slate floor. Keep a large simple open midground floor, from about halfway to the bottom, suitable behind a contrasted gameplay board; no focal objects in the lower middle. Soft original hand-painted European storybook game art, impressionistic texture, atmospheric depth, warm lantern light balanced against muted cool green, no pixel art, no hard 3D materials, strong legibility at phone size. Single continuous landscape image. Please save the actual bitmap locally through the normal generated image output, suitable as a project game asset."
+    },
+    {
+      "files": ["alley-v1.webp"],
+      "source": "exec-16ba2a75-af0d-43da-acd1-4ec4db3fd695.png",
+      "export": "1200 × 800, WebP, quality 83",
+      "prompt": "Create ONE polished original 2D game environment background, landscape 3:2, illustration-story style, for a cozy grammar puzzle with a small living brass lantern hero. Environment only, no characters, no text, no letters, no signs with text, no UI, no grid. Location: the central outdoor alley of a garden nursery for wooden waymarks, just after rain at blue twilight. Slightly elevated camera, looking onto a level paving-stone landing with a gentle path bending uphill into ferns and moss beyond it. A simple timber bench at the far left, several carved wooden directional signs without writing at differing heights, amber lights near the path edges, shadowed greenhouse beyond foliage, blue-green leaf canopy and mist in depth. Large simple open midground/lower floor suitable behind a puzzle board; no high foreground obstacles, no focal objects in the lower middle. Hand-painted European storybook game art, soft brushwork, weathered timber and stone, warm amber points against a cooler and wider green outdoor view, no pixel art, no hard 3D materials. Single continuous landscape image. Please save the actual bitmap locally through the normal generated image output, suitable as a project game asset."
+    },
+    {
+      "files": ["iva-v1.webp", "sana-v1.webp", "lev-v1.webp"],
+      "source": "exec-034c32a3-445e-45cb-87e6-2ced8f39956a.png",
+      "export": "320 × 320 each, WebP, quality 86",
+      "prompt": "One ORIGINAL hand-painted 2D game dialogue portrait atlas, 3:2 landscape with three separate equal vertical columns, exactly three chest-up character portraits with a face centered at x=16.7%, x=50%, and x=83.3%. Strong clear silhouettes and each figure fully contained in its column, generous blank column boundaries. Matte deep teal background, cozy European folktale game brushwork, friendly subtle expressions. Left: Iva, middle-aged garden caretaker woman in her forties, auburn-gray loose braid, olive green quilted coat and brass pin, practical and kind. Middle: Sana, young adult garden warden woman with dark brown hair tied up under a golden ochre scarf, deep sage apron atop burgundy wool top, observant, distinctive soft face. Right: Lev, adult man with dark ginger stubble, muted blue rain cap, fall brown work vest, kind and slightly tired, carries no tools in the portrait. Amber greenhouse sidelight, cool forest shadows, hand-painted storybook game look, no grids/borders, no lettering, no UI, no numbers, no fantasy caricature. Each face should read when the column is cropped to a central square. Single landscape image."
+    },
+    {
+      "files": ["tag-v1.webp"],
+      "source": "exec-17d81fa6-853c-4717-b573-816774ccf558.png",
+      "export": "up to 160 × 160, WebP with alpha, quality 85",
+      "prompt": "A single tiny blank buff cardstock luggage tag with a hole and short loose string, standard object sprite for a cozy soft hand-painted 2D storybook videogame. Three-quarter overhead view, diagonal, isolated in the middle tightly framed with small transparent margins, warm paper and muted brown twine, visibly recognizable at 50px. No lettering, no numbers, no symbols, no environment, no painted background. Real transparent alpha."
+    }
+  ]
+}

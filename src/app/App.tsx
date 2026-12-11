@@ -9,13 +9,16 @@ import { GameWindowButton } from './GameWindowButton';
 import { GameViewport } from './GameViewport';
 import { GameDialog } from './GameDialog';
 import { Journal } from './Journal';
+import { LumiRecovery } from './LumiRecovery';
 import { JourneyMap } from './JourneyMap';
 import { WordPanel } from './WordPanel';
 import { PanelHeader } from './PanelHeader';
 import { PauseMenu } from './PauseMenu';
 import { ChapterArrival } from './ChapterArrival';
+import { GardenCompletion, GardenRoad } from './GardenFinale';
 import { createVocabularyAccess } from '../platform/vocabulary';
 import { createCheckpointAccess } from '../platform/checkpoints';
+import type { ResumePoint } from '../game/checkpoint';
 import { createGameAudio } from '../game/audio';
 import { createGameEffects } from '../game/game-effects';
 import { createGameMusic } from '../game/game-music';
@@ -25,17 +28,29 @@ import { CatDialogue, type Conversation } from './CatDialogue';
 import { dialogueSpeaker, dialogueStory } from '../domain/dialogue';
 import { LumiPortrait, Prologue } from './Prologue';
 import { platformSettings } from './platform-settings';
-import { episodes, nextEpisodes, type EpisodeId } from '../domain/episodes';
+import {
+  episodes,
+  nextJourneyEpisode,
+  type EpisodeId,
+} from '../domain/episodes';
 import { exchangeStatus, exchangeText } from '../domain/station-exchange';
+import { liveRouteStatus, signalPathOpen } from '../domain/garden-live';
 import {
   feedbackText,
   grabTargets,
   readPhrase,
+  recoveryHint,
+  recoveryThreshold,
   type Direction,
   type PuzzleAction,
 } from '../domain/puzzle';
 
 const defaultSettings = platformSettings();
+const recoveryClip = {
+  id: 'lumi-tired',
+  file: 'audio/recovery/lumi-tired.mp3',
+  duration: 1.84,
+};
 const mobileDialogueQuery =
   '(pointer: coarse) and (hover: none) and (max-width: 599px), ' +
   '(pointer: coarse) and (hover: none) and (orientation: landscape) and (max-width: 1024px) and (max-height: 530px)';
@@ -54,6 +69,10 @@ const controls: { direction: Direction; label: string; icon: string }[] = [
 ];
 type Panel =
   'journal' | 'menu' | 'journey' | 'words' | 'settings' | 'restart' | null;
+type JourneyScreen =
+  | ResumePoint['screen']
+  | 'garden-arrival'
+  | NonNullable<ResumePoint['gardenFinale']>;
 
 export function App({
   session,
@@ -114,15 +133,22 @@ export function App({
   useEffect(() => {
     if (state.sceneSuspended || state.closed) audio.stop();
   }, [audio, state.sceneSuspended, state.closed, state.externallyPaused]);
-  const [screen, setScreen] = useState<
-    'title' | 'prologue' | 'workshop' | 'station-road'
-  >('title');
+  const [screen, setScreen] = useState<'title' | 'prologue' | JourneyScreen>(
+    'title',
+  );
+  const arrivalEpisode =
+    screen === 'station-road'
+      ? 'chapter-02-01'
+      : screen === 'garden-arrival'
+        ? 'chapter-03-01'
+        : null;
   const [entered, setEntered] = useState(false);
   const [walking, setWalking] = useState(true);
   const [panel, setPanel] = useState<Panel>(null);
   const [journalSection, setJournalSection] = useState<'lesson' | 'controls'>(
     'lesson',
   );
+  const [journalRule, setJournalRule] = useState(false);
   const journalScroll = useRef({ lesson: 0, controls: 0 });
   const [panelTrail, setPanelTrail] = useState<Exclude<Panel, null>[]>([]);
   function openPanel(next: Exclude<Panel, null>) {
@@ -148,7 +174,8 @@ export function App({
     usesMobileDialogue,
   );
   const dialogueSceneShown = dialogueScenePreference ?? mobileDialogue;
-  const [resumeRoad, setResumeRoad] = useState(false);
+  const [resumeScreen, setResumeScreen] = useState<JourneyScreen>('workshop');
+  const [gardenFilmUnavailable, setGardenFilmUnavailable] = useState(false);
   const [checkpointMessage, setCheckpointMessage] = useState('');
   const [checkpointLoading, setCheckpointLoading] = useState(
     Boolean(settings.options),
@@ -160,7 +187,11 @@ export function App({
       setWalking(progress.resume.walking);
       setConversation(progress.resume.conversation);
       setLine(progress.resume.line);
-      setResumeRoad(progress.resume.screen === 'station-road');
+      setResumeScreen(
+        progress.resume.gardenArrival
+          ? 'garden-arrival'
+          : (progress.resume.gardenFinale ?? progress.resume.screen),
+      );
     }, setCheckpointMessage),
   );
   const [rotationHint, setRotationHint] = useState(true);
@@ -168,17 +199,28 @@ export function App({
   const [status, setStatus] = useState(settings.status);
   const [hidden, setHidden] = useState(document.hidden);
   const [toast, setToast] = useState('');
+  const [recovery, setRecovery] = useState<{
+    levelId: string;
+    hint: string | null;
+  } | null>(null);
+  const garden = state.room.definition.setting;
   useEffect(() => {
     music.setTrack(
-      screen === 'prologue' || screen === 'station-road'
+      screen === 'prologue' ||
+        screen === 'station-road' ||
+        screen === 'garden-arrival' ||
+        screen === 'garden-road' ||
+        screen === 'garden-finale'
         ? null
         : screen === 'title' || panel === 'journey'
           ? 'menu'
-          : state.room.definition.message
-            ? 'station'
-            : 'workshop',
+          : garden
+            ? 'garden'
+            : state.room.definition.message
+              ? 'station'
+              : 'workshop',
     );
-  }, [music, screen, panel, state.room.definition.message]);
+  }, [music, screen, panel, state.room.definition.message, garden]);
   useEffect(
     () => music.setBlocked(hidden || state.externallyPaused || state.closed),
     [music, hidden, state.externallyPaused, state.closed],
@@ -201,6 +243,11 @@ export function App({
     music.unlock();
   }
   const room = state.room;
+  const nextEpisode = nextJourneyEpisode(room.episode);
+  const gardenFinaleAvailable =
+    state.completedEpisodes.includes('chapter-03-16');
+  const gardenFinaleAction =
+    room.episode === 'chapter-03-16' && gardenFinaleAvailable;
   const catClip = catVoiceClip(room, conversation, line);
   const catClipId = catClip?.id;
   const catPlaybackId = `${catClip?.id ?? ''}:${room.explanations.length}`;
@@ -332,6 +379,15 @@ export function App({
   };
   const words = readPhrase(room);
   const blocked = state.paused || state.closed;
+  const activeRecovery =
+    recovery?.levelId === room.definition.id &&
+    !room.completed &&
+    !conversation &&
+    !panel &&
+    !listening &&
+    !state.closed
+      ? recovery
+      : null;
   const grabDirections = grabTargets(room).map(({ direction }) => direction);
   const grabFeedback =
     room.feedback.startsWith('grab-') || room.feedback === 'carry';
@@ -372,15 +428,23 @@ export function App({
     );
   }, [session, settings, vocabulary, checkpoints]);
   useEffect(() => {
-    if (
-      !entered ||
-      state.closed ||
-      (screen !== 'workshop' && screen !== 'station-road')
-    )
+    if (!entered || state.closed || screen === 'title' || screen === 'prologue')
       return;
     const progress = session.checkpoint();
-    if (progress)
-      checkpoints.record(progress, { screen, walking, conversation, line });
+    if (progress) {
+      const gardenFinale =
+        screen === 'garden-road' || screen === 'garden-finale'
+          ? screen
+          : undefined;
+      checkpoints.record(progress, {
+        screen: screen === 'station-road' ? screen : 'workshop',
+        gardenArrival: screen === 'garden-arrival' ? true : undefined,
+        gardenFinale,
+        walking,
+        conversation,
+        line,
+      });
+    }
   }, [
     checkpoints,
     session,
@@ -479,6 +543,7 @@ export function App({
 
   function enterWorkshop() {
     if (checkpointLoading) return;
+    setResumeScreen('workshop');
     setScreen('workshop');
     if (!entered) {
       setEntered(true);
@@ -487,6 +552,7 @@ export function App({
   }
   function closePanel() {
     audio.stop();
+    setJournalRule(false);
     setPanel(null);
     setPanelTrail([]);
     field.current?.focus({ preventScroll: true });
@@ -504,6 +570,15 @@ export function App({
     if (action.type === 'undo' || action.type === 'reset') audio.stop();
     session.dispatch(action);
     const next = session.getSnapshot().room;
+    const levelId = next.definition.id;
+    if (
+      action.type === 'apply' &&
+      before.recovery[levelId]?.failures !== recoveryThreshold &&
+      next.recovery[levelId]?.failures === recoveryThreshold
+    ) {
+      setRecovery({ levelId, hint: null });
+      if (!document.hidden) audio.playCat(recoveryClip);
+    }
     const sound = puzzleEffect(before, next, action);
     if (action.type === 'undo' || action.type === 'reset')
       effects.stop('world');
@@ -512,7 +587,8 @@ export function App({
       setWalking(false);
       talk('rule');
       setToast('');
-    } else if (action.type === 'apply' && next.completed) {
+    } else if (!before.completed && next.feedback === 'success') {
+      setRecovery(null);
       talk('success');
       setToast('');
     } else {
@@ -528,6 +604,7 @@ export function App({
     if (session.getSnapshot().externallyPaused || session.getSnapshot().closed)
       return;
     stopListening();
+    setRecovery(null);
     // Explicit reset in the paused menu; preserve independent host/hidden pauses.
     session.setPaused('overlay', false);
     session.setPaused('dialogue', false);
@@ -548,7 +625,9 @@ export function App({
     }
     if (!session.enterEpisode(id, { developmentPreview })) return;
     stopListening();
+    setRecovery(null);
     setEntered(true);
+    setResumeScreen('workshop');
     setScreen('workshop');
     setWalking(false);
     setPanel(null);
@@ -559,7 +638,13 @@ export function App({
     else talk('rule');
   }
   function visitEpisode(id: EpisodeId) {
-    if (id === 'chapter-02-01' && !session.hasVisitedEpisode(id)) {
+    const roadScreen =
+      id === 'chapter-02-01'
+        ? 'station-road'
+        : id === 'chapter-03-01' && !state.completedEpisodes.includes(id)
+          ? 'garden-arrival'
+          : null;
+    if (roadScreen && !session.hasVisitedEpisode(id)) {
       if (
         state.closed ||
         state.externallyPaused ||
@@ -570,8 +655,30 @@ export function App({
       setPanel(null);
       setPanelTrail([]);
       setConversation(null);
-      setScreen('station-road');
+      setLine(0);
+      setResumeScreen(roadScreen);
+      setScreen(roadScreen);
     } else enterEpisode(id);
+  }
+  function showGardenFinale(stage: NonNullable<ResumePoint['gardenFinale']>) {
+    const snapshot = session.getSnapshot();
+    if (
+      snapshot.externallyPaused ||
+      snapshot.closed ||
+      !snapshot.completedEpisodes.includes('chapter-03-16')
+    )
+      return;
+    stopListening();
+    setPanel(null);
+    setPanelTrail([]);
+    setGardenFilmUnavailable(false);
+    setResumeScreen(stage);
+    setScreen(stage);
+  }
+  function finishGardenFilm(unavailable: boolean) {
+    setGardenFilmUnavailable(unavailable);
+    setResumeScreen('garden-finale');
+    setScreen('garden-finale');
   }
   const title =
     panel === 'journal'
@@ -597,6 +704,8 @@ export function App({
         if (
           !(target instanceof Element) ||
           screen === 'prologue' ||
+          screen === 'garden-arrival' ||
+          screen === 'garden-road' ||
           hidden ||
           state.externallyPaused ||
           state.closed
@@ -634,9 +743,11 @@ export function App({
           className={`workshop ${conversation ? 'conversing' : ''} ${conversation && mobileDialogue ? 'mobile-dialogue' : ''} ${screen !== 'workshop' ? 'concealed' : ''}`}
           inert={screen !== 'workshop'}
           aria-label={
-            room.definition.message
-              ? 'Головоломка на станции'
-              : 'Головоломка в мастерской'
+            garden
+              ? 'Головоломка в садах'
+              : room.definition.message
+                ? 'Головоломка на станции'
+                : 'Головоломка в мастерской'
           }
           data-episode={room.episode}
           data-dialogue-scene={conversation ? dialogueSceneShown : undefined}
@@ -662,7 +773,7 @@ export function App({
           <header className="hud-top">
             <div className="location">
               <span className="chapter-mark" aria-hidden="true">
-                {room.definition.message ? 'II' : 'I'}
+                {garden ? 'III' : room.definition.message ? 'II' : 'I'}
               </span>
               <div>
                 <span className="eyebrow">ДОРОГА ОГНЕЙ</span>
@@ -716,23 +827,31 @@ export function App({
               aria-label="Автор сообщения"
             >
               <strong>
-                {room.definition.message.intent === 'label-group'
-                  ? 'Подпись'
-                  : room.definition.message.exchange?.act === 'question'
-                    ? 'Вопрос'
-                    : room.definition.message.exchange?.act === 'short-answer'
-                      ? 'Ответ'
-                      : 'Сообщение'}
-                :{' '}
-                {room.definition.message.exchange?.inquiry?.authorLabel ??
-                  room.definition.message.people[
-                    room.definition.message.speaker
-                  ].label}{' '}
-                →{' '}
-                {room.definition.message.exchange?.audienceLabel ??
-                  room.definition.message.people[
-                    room.definition.message.recipient
-                  ].label}
+                {room.definition.liveRoute
+                  ? 'Устройства на поле'
+                  : room.definition.message.intent === 'label-group'
+                    ? 'Подпись'
+                    : room.definition.message.question ||
+                        room.definition.message.exchange?.act === 'question'
+                      ? 'Вопрос'
+                      : room.definition.message.exchange?.act === 'short-answer'
+                        ? 'Ответ'
+                        : 'Сообщение'}
+                {!room.definition.liveRoute && (
+                  <>
+                    :{' '}
+                    {room.definition.message.exchange?.inquiry?.authorLabel ??
+                      room.definition.message.people[
+                        room.definition.message.speaker
+                      ].label}{' '}
+                    →{' '}
+                    {room.definition.message.audienceLabel ??
+                      room.definition.message.exchange?.audienceLabel ??
+                      room.definition.message.people[
+                        room.definition.message.recipient
+                      ].label}
+                  </>
+                )}
               </strong>
               {(conversation ||
                 !room.reference ||
@@ -740,34 +859,42 @@ export function App({
                   room.definition.message.intent,
                 )) && (
                 <small>
-                  {room.definition.message.exchange
-                    ? exchangeStatus(
-                        room.definition.message.exchange,
-                        room.completed,
-                      )
-                    : room.definition.message.intent === 'label-group'
-                      ? `В записи: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'нет выбранной записи'}${room.completed ? ' · подписано' : ''}`
-                      : room.definition.message.intent === 'describe-object'
-                        ? `О чём: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'предмет под указателем'}${room.completed ? ' · записано' : ''}`
-                        : room.definition.message.subject
-                          ? `О ком: ${room.definition.message.people[room.definition.message.subject].label}${room.completed ? ' · записано' : ''}`
-                          : room.completed
-                            ? room.definition.message.intent.endsWith(
-                                '-recipient',
-                              )
-                              ? 'Обращение записано'
-                              : room.definition.message.intent ===
-                                  'describe-self'
-                                ? 'Описание записано'
-                                : 'Имя записано на бирке'
-                            : room.definition.message.intent.endsWith(
+                  {garden
+                    ? (room.completed &&
+                        room.definition.presentation?.result) ||
+                      (!conversation &&
+                      !room.completed &&
+                      signalPathOpen(room.definition, room.pieces)
+                        ? 'Пройди через калитку справа и шагни на клетку с отражателем.'
+                        : room.definition.presentation?.quest)
+                    : room.definition.message.exchange
+                      ? exchangeStatus(
+                          room.definition.message.exchange,
+                          room.completed,
+                        )
+                      : room.definition.message.intent === 'label-group'
+                        ? `В записи: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'нет выбранной записи'}${room.completed ? ' · подписано' : ''}`
+                        : room.definition.message.intent === 'describe-object'
+                          ? `О чём: ${room.reference?.objects.find((object) => object.id === room.reference?.indicatedId)?.label ?? 'предмет под указателем'}${room.completed ? ' · записано' : ''}`
+                          : room.definition.message.subject
+                            ? `О ком: ${room.definition.message.people[room.definition.message.subject].label}${room.completed ? ' · записано' : ''}`
+                            : room.completed
+                              ? room.definition.message.intent.endsWith(
                                   '-recipient',
                                 )
-                              ? 'Обратиться к собеседнику'
-                              : room.definition.message.intent ===
-                                  'describe-self'
-                                ? 'Назвать вид, а не имя'
-                                : 'Назвать имя автора'}
+                                ? 'Обращение записано'
+                                : room.definition.message.intent ===
+                                    'describe-self'
+                                  ? 'Описание записано'
+                                  : 'Имя записано на бирке'
+                              : room.definition.message.intent.endsWith(
+                                    '-recipient',
+                                  )
+                                ? 'Обратиться к собеседнику'
+                                : room.definition.message.intent ===
+                                    'describe-self'
+                                  ? 'Назвать вид, а не имя'
+                                  : 'Назвать имя автора'}
                 </small>
               )}
               {!conversation && room.reference && (
@@ -794,6 +921,15 @@ export function App({
                   ))}
                 </div>
               )}
+              {!conversation && room.definition.liveRoute && (
+                <small aria-label="Состояние устройств" aria-live="polite">
+                  {liveRouteStatus(
+                    room.definition,
+                    room.pieces,
+                    room.deliveredItem,
+                  )}
+                </small>
+              )}
               {room.definition.message.exchange?.question && (
                 <small className="exchange-question">
                   {room.definition.message.exchange.question}
@@ -819,6 +955,34 @@ export function App({
                   ? 'Просьба Марты выполнена'
                   : 'Просьба Марты · любая карточка с котом'}
             </div>
+          )}
+          {activeRecovery && (
+            <LumiRecovery
+              hint={activeRecovery.hint}
+              disabled={blocked}
+              onHint={() => {
+                if (session.getSnapshot().paused) return;
+                audio.stop();
+                session.dispatch({ type: 'hint' });
+                setRecovery({
+                  ...activeRecovery,
+                  hint: recoveryHint(session.getSnapshot().room),
+                });
+                setToast('');
+                field.current?.focus({ preventScroll: true });
+              }}
+              onRule={() => {
+                audio.stop();
+                setJournalSection('lesson');
+                setJournalRule(true);
+                openPanel('journal');
+              }}
+              onClose={() => {
+                audio.stop();
+                setRecovery(null);
+                field.current?.focus({ preventScroll: true });
+              }}
+            />
           )}
           <div className="landscape-board-space" aria-hidden="true" />
           {!conversation && (
@@ -874,7 +1038,7 @@ export function App({
                 </span>
               )}
               <div className="action-controls">
-                {!walking && !room.completed && (
+                {!walking && !room.completed && !room.definition.liveRoute && (
                   <button
                     className="primary phrase-action"
                     data-sfx="none"
@@ -887,13 +1051,16 @@ export function App({
                           (room.definition.message.exchange.act === 'question'
                             ? '?'
                             : '')
-                        : words.map((w) => w || '…').join('  ')}
+                        : words.map((w) => w || '…').join('  ') +
+                          (room.definition.message?.question ? '?' : '')}
                     </span>
                     <span>
                       {room.definition.message
                         ? room.definition.message.intent === 'label-group'
                           ? 'Подписать запись'
-                          : room.definition.message.exchange?.act === 'question'
+                          : room.definition.message.question ||
+                              room.definition.message.exchange?.act ===
+                                'question'
                             ? 'Задать вопрос'
                             : room.definition.message.exchange?.act ===
                                 'short-answer'
@@ -941,6 +1108,15 @@ export function App({
             <CatDialogue
               key={`${room.definition.id}-${conversation}`}
               room={room}
+              nextEpisodeAvailable={
+                gardenFinaleAction ||
+                (nextEpisode !== null &&
+                  state.unlockedEpisodes.includes(nextEpisode))
+              }
+              nextActionLabel={
+                gardenFinaleAction ? 'Смотреть финал главы' : undefined
+              }
+              nextEpisodeBlocked={state.assetsBlocked}
               onNextEpisode={() => {
                 if (room.definition.continuation) {
                   if (session.continueEpisode()) {
@@ -949,11 +1125,11 @@ export function App({
                   }
                   return;
                 }
-                const next =
-                  room.episode === 'chapterFinale'
-                    ? 'chapter-02-01'
-                    : nextEpisodes[room.episode];
-                if (next) visitEpisode(next);
+                if (gardenFinaleAction) {
+                  setConversation(null);
+                  setLine(0);
+                  showGardenFinale('garden-road');
+                } else if (nextEpisode) visitEpisode(nextEpisode);
               }}
               onExplain={session.explain}
               onSpeak={speakWord}
@@ -997,7 +1173,7 @@ export function App({
               field={field}
             />
           )}
-          {toast && !conversation && !grabFeedback && (
+          {toast && !conversation && !grabFeedback && !activeRecovery && (
             <div className="game-toast" role="status">
               <span>{toast}</span>
               <button
@@ -1034,17 +1210,44 @@ export function App({
         </section>
       )}
 
-      {screen === 'station-road' && (
+      {arrivalEpisode && (
         <ChapterArrival
+          destination={arrivalEpisode}
+          autoplay={
+            arrivalEpisode === 'chapter-02-01' ||
+            (state.view.animations && !state.view.reducedMotion)
+          }
           musicEnabled={musicEnabled}
           onMusicChange={toggleMusic}
           suspended={hidden || state.closed || state.externallyPaused}
           windowButton={windowButton}
-          onEnter={() => enterEpisode('chapter-02-01')}
+          onEnter={() => enterEpisode(arrivalEpisode)}
           onBack={() => {
+            setResumeScreen('workshop');
             setScreen(entered ? 'workshop' : 'title');
             setPanel('journey');
           }}
+        />
+      )}
+      {screen === 'garden-road' && (
+        <GardenRoad
+          autoplay={state.view.animations && !state.view.reducedMotion}
+          suspended={hidden || state.closed || state.externallyPaused}
+          musicEnabled={musicEnabled}
+          onMusicChange={toggleMusic}
+          onFinish={() => finishGardenFilm(false)}
+          onUnavailable={() => finishGardenFilm(true)}
+        />
+      )}
+      {screen === 'garden-finale' && (
+        <GardenCompletion
+          blocked={hidden || state.closed || state.externallyPaused}
+          filmUnavailable={gardenFilmUnavailable}
+          onMap={() => {
+            setScreen('title');
+            setPanel('journey');
+          }}
+          onReplay={() => showGardenFinale('garden-road')}
         />
       )}
       {screen === 'title' && (
@@ -1091,10 +1294,8 @@ export function App({
                 <button
                   className="primary"
                   onClick={() => {
-                    if (resumeRoad) {
-                      setResumeRoad(false);
-                      setScreen('station-road');
-                    } else enterWorkshop();
+                    if (resumeScreen === 'workshop') enterWorkshop();
+                    else setScreen(resumeScreen);
                   }}
                   disabled={checkpointLoading}
                 >
@@ -1162,6 +1363,14 @@ export function App({
             {panel === 'journey' && (
               <JourneyMap
                 snapshot={state}
+                initialChapter={
+                  resumeScreen === 'garden-finale' ? 2 : undefined
+                }
+                onGardenFinale={
+                  gardenFinaleAvailable
+                    ? () => showGardenFinale('garden-finale')
+                    : undefined
+                }
                 onEnter={visitEpisode}
                 onDevEnter={
                   import.meta.env.DEV
@@ -1194,7 +1403,11 @@ export function App({
                   onClose={closePanel}
                   onBack={panelBack}
                   section={journalSection}
-                  onSection={setJournalSection}
+                  openRule={journalRule}
+                  onSection={(section) => {
+                    setJournalRule(false);
+                    setJournalSection(section);
+                  }}
                   scroll={journalScroll}
                   onScroll={(section, top) => {
                     journalScroll.current[section] = top;

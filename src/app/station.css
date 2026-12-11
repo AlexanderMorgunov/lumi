@@ -3,6 +3,10 @@
     top: min(calc(50% + 28.125vw + 12px), calc(100% - 5rem));
     bottom: auto;
   }
+  .garden-arrival-film video {
+    object-fit: cover;
+    object-position: 55% center;
+  }
 }
 
 .station-speaker-name {
@@ -33,6 +37,64 @@
   left: 50%;
   top: -3px;
   transform: translateX(-50%);
+}
+.garden-portrait {
+  object-fit: cover;
+  object-position: center 30%;
+}
+.slot-captions {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.slot-caption {
+  position: absolute;
+  height: 0;
+}
+.slot-caption > span {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 3px 7px;
+  border: 1px solid #c8ae77;
+  border-radius: 5px;
+  background: #19372f;
+  color: #ffe6ad;
+  font:
+    14px/1.2 system-ui,
+    sans-serif;
+  text-align: center;
+}
+.slot-caption small {
+  display: block;
+  color: #eee9dc;
+  font-size: 11px;
+}
+.slot-caption::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -1px;
+  height: 5px;
+  border-left: 2px solid #e8c98c;
+}
+.slot-caption[data-compact='true'] > span {
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.slot-caption[data-compact='true']:first-child > span {
+  left: min(0px, calc(100% - 40px));
+  transform: translateX(-100%);
+}
+.slot-caption[data-compact='true']:last-child > span {
+  left: max(0px, calc(40px - 100%));
+  transform: none;
+}
+.slot-caption[data-compact='true'] small {
+  font-size: 10px;
 }
 .station-portrait-tik .station-portrait-sheet {
   width: 200%;
@@ -143,6 +205,19 @@
     url('/art/journey/station-road-rain-v1.png') center 49.383% / 100% 146.286%
       no-repeat;
 }
+.station-map.garden-map {
+  background: #112326;
+}
+.garden-map-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The lamp anchors use percentages of the complete painting. */
+  object-fit: fill;
+  pointer-events: none;
+  z-index: -1;
+}
 .station-map-title {
   position: absolute;
   left: 24px;
@@ -241,5 +316,48 @@
   .cat-dialogue .dialogue-lumi-portrait {
     width: 60px;
     height: 60px;
+  }
+}
+
+.journey-overview .garden-map .lantern-stop {
+  --garden-lamp-height: clamp(
+    44px,
+    17cqh - var(--garden-lamp-depth) * 0.18cqh,
+    calc(144px - var(--garden-lamp-depth) * 1.4px)
+  );
+  width: max(44px, calc(var(--garden-lamp-height) * 0.42));
+  height: max(44px, var(--garden-lamp-height));
+}
+.journey-overview .garden-map .lantern-stop .road-lamp {
+  position: absolute;
+  bottom: 0;
+  height: var(--garden-lamp-height);
+  max-width: none;
+}
+.garden-map .road-number {
+  min-width: 32px;
+  font-size: 13px;
+}
+@media (max-aspect-ratio: 1/1) {
+  .journey-overview .garden-map .lantern-stop {
+    --garden-lamp-height: clamp(
+      44px,
+      10cqh - var(--garden-lamp-depth) * 0.1cqh,
+      calc(72px - var(--garden-lamp-depth) * 0.8px)
+    );
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .garden-map .station-map-title {
+    /* The chapter selector already names the garden above the road. */
+    clip-path: inset(50%);
+  }
+  .journey-overview .garden-map .lantern-stop {
+    top: max(44px, var(--compact-y));
+    --garden-lamp-height: clamp(
+      32px,
+      19cqh - var(--garden-lamp-depth) * 0.55cqh,
+      76px
+    );
   }
 }

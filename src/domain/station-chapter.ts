@@ -2,8 +2,11 @@ import type { LevelDefinition, Piece, ReferenceObject } from './levels';
 import type { ExchangeContext } from './station-exchange';
 
 export const stationEpisode = 'chapter-02-01' as const;
-export type ParticipantId = 'lumi' | 'marta' | 'tik';
+export type StationParticipantId = 'lumi' | 'marta' | 'tik';
+export type ParticipantId = StationParticipantId | 'iva' | 'sana' | 'lev';
 export type MessageContext = {
+  audienceLabel?: string;
+  question?: boolean;
   speaker: ParticipantId;
   recipient: ParticipantId;
   subject?: ParticipantId;
@@ -17,6 +20,7 @@ export type MessageContext = {
     | 'describe-third-party'
     | 'describe-object'
     | 'label-group'
+    | 'label-context'
     | 'exchange';
   people: Readonly<
     Record<
@@ -45,6 +49,9 @@ export const stationPeople = {
   lumi: { name: 'Lumi', label: 'Люми', kind: 'lantern', pronoun: 'He' },
   marta: { name: 'Marta', label: 'Марта', kind: null, pronoun: 'She' },
   tik: { name: 'Tik', label: 'Тик', kind: 'robot', pronoun: 'He' },
+  iva: { name: 'Iva', label: 'Ива', kind: null, pronoun: 'She' },
+  sana: { name: 'Sana', label: 'Сана', kind: null, pronoun: 'She' },
+  lev: { name: 'Lev', label: 'Лев', kind: null, pronoun: 'He' },
 } as const;
 const people = stationPeople;
 export const stationRule =

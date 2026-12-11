@@ -79,6 +79,8 @@ export function Cutscene({
   musicControl,
   className,
   windowButton,
+  autoplay = true,
+  inline,
 }: {
   film: Film;
   labels: {
@@ -97,13 +99,22 @@ export function Cutscene({
   musicControl?: { enabled: boolean; onChange: (value: boolean) => void };
   className?: string;
   windowButton?: ReactNode;
+  autoplay?: boolean;
+  inline?: {
+    duration: number;
+    autoplay: boolean;
+    onUnavailable: () => void;
+  };
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const background = useRef<ReturnType<typeof createPrologueSoundscape>>(null);
   const scene = useRef<HTMLElement>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
   const allowedToPlay = useRef(false);
   const finished = useRef(false);
-  const [allowAutoplayAtMount] = useState(() => !suspended);
+  const [allowAutoplayAtMount] = useState(
+    () => !suspended && (inline?.autoplay ?? autoplay),
+  );
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -112,6 +123,7 @@ export function Cutscene({
   const [audioUnavailable, setAudioUnavailable] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [time, setTime] = useState(0);
+  const [frameCue, setFrameCue] = useState(film.cues[0]?.text);
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
   const transcriptId = useId();
@@ -120,6 +132,29 @@ export function Cutscene({
   const changeMusic = musicControl?.onChange ?? setMusic;
   const cue = film.cues.find((item) => time >= item.start && time < item.end);
   const story = film.story ?? film.cues.map(({ text }) => text);
+  const inlinePlayer = inline !== undefined;
+  const usesFrameCues =
+    inlinePlayer && 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+  useEffect(() => {
+    if (inlinePlayer) scene.current?.focus({ preventScroll: true });
+    const element = video.current;
+    if (!element || !usesFrameCues) return;
+    let request: number;
+    let previous = film.cues[0]?.text;
+    const update: VideoFrameRequestCallback = (_, { mediaTime }) => {
+      const current = film.cues.find(
+        ({ start, end }) => mediaTime >= start && mediaTime < end,
+      )?.text;
+      if (current !== previous) {
+        previous = current;
+        setFrameCue(current);
+      }
+      request = element.requestVideoFrameCallback(update);
+    };
+    request = element.requestVideoFrameCallback(update);
+    return () => element.cancelVideoFrameCallback(request);
+  }, [film.cues, inlinePlayer, usesFrameCues]);
 
   useEffect(() => {
     const element = video.current;
@@ -223,6 +258,7 @@ export function Cutscene({
           event.preventDefault();
           event.stopPropagation();
           pause();
+          playButton.current?.focus({ preventScroll: true });
         }
       }}
     >
@@ -249,17 +285,22 @@ export function Cutscene({
         onError={() => {
           allowedToPlay.current = false;
           background.current?.pause();
+          if (inline && !finished.current) {
+            finished.current = true;
+            inline.onUnavailable();
+            return;
+          }
           setFailed(true);
           setPlaying(false);
         }}
       />
-      {!menu && (
+      {!inline && !menu && (
         <button className="cutscene-pause" aria-label="Пауза" onClick={pause}>
           <span aria-hidden="true">Ⅱ</span>
           <kbd aria-hidden="true">Esc</kbd>
         </button>
       )}
-      {captions && !menu && (
+      {!inline && captions && !menu && (
         <p className="film-caption" aria-hidden="true">
           {cue?.text ?? ''}
         </p>
@@ -269,7 +310,48 @@ export function Cutscene({
           <p key={text}>{text}</p>
         ))}
       </div>
-      {menu && (
+      {inline && (
+        <>
+          <header className="garden-film-header">
+            <h1>{labels.title}</h1>
+            <div className="garden-film-actions">
+              <button
+                ref={playButton}
+                type="button"
+                disabled={suspended}
+                onClick={playing ? pause : resume}
+              >
+                {playing ? 'Пауза' : 'Воспроизвести'}
+              </button>
+              <button
+                type="button"
+                aria-label={labels.skip}
+                disabled={suspended}
+                onClick={finish}
+              >
+                Пропустить
+              </button>
+              {narration && (
+                <button
+                  type="button"
+                  className="garden-film-voice"
+                  aria-label="Голос рассказчика"
+                  aria-pressed={!muted}
+                  disabled={suspended}
+                  onClick={() => setMuted((value) => !value)}
+                >
+                  <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
+                </button>
+              )}
+            </div>
+          </header>
+          <div className="garden-film-footer" aria-hidden="true">
+            <p>{usesFrameCues ? frameCue : cue?.text}</p>
+            <progress value={Math.min(time / inline.duration, 1)} max={1} />
+          </div>
+        </>
+      )}
+      {!inline && menu && (
         <CutsceneMenu
           key={reading || failed ? 'story' : 'pause'}
           label={labels.pause}

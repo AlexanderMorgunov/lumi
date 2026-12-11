@@ -1,7 +1,11 @@
 import { createPuzzle, reducePuzzle } from '../domain/puzzle';
 import type { PuzzleAction, PuzzleState } from '../domain/puzzle';
 import type { EpisodeId, MeaningChoice } from '../domain/episodes';
-import { nextEpisodes, reflections } from '../domain/episodes';
+import {
+  nextEpisodes,
+  nextJourneyEpisode,
+  reflections,
+} from '../domain/episodes';
 import { roomTerms, type WordId } from '../domain/wordbook';
 import type { JourneyProgress } from './checkpoint';
 
@@ -19,6 +23,7 @@ export type SessionSnapshot = {
   paused: boolean;
   closed: boolean;
   externallyPaused: boolean;
+  assetsBlocked: boolean;
   sceneSuspended: boolean;
   unlockedEpisodes: readonly EpisodeId[];
   completedEpisodes: readonly EpisodeId[];
@@ -42,6 +47,7 @@ export function createSession() {
     paused: false,
     closed: false,
     externallyPaused: false,
+    assetsBlocked: false,
     sceneSuspended: false,
     unlockedEpisodes: ['cat'],
     completedEpisodes: [],
@@ -72,6 +78,7 @@ export function createSession() {
         : next.encounteredWords,
       externallyPaused:
         next.closed || reasons.has('platform') || reasons.has('hidden'),
+      assetsBlocked: reasons.has('assets'),
       // Dialogue pauses puzzle input; its character presentation may continue.
       sceneSuspended:
         next.closed || [...reasons].some((reason) => reason !== 'dialogue'),
@@ -111,10 +118,22 @@ export function createSession() {
       for (const previous of progress.rooms) {
         if (previous !== room) rooms.set(previous.episode, previous);
       }
+      const unlockedEpisodes = [...progress.unlockedEpisodes];
+      if (
+        progress.completedChapters.includes('station') &&
+        !unlockedEpisodes.includes('chapter-03-01')
+      )
+        unlockedEpisodes.push('chapter-03-01');
+      // Episode 05 was the end of the first Gardens build.
+      if (
+        progress.completedEpisodes.includes('chapter-03-05') &&
+        !unlockedEpisodes.includes('chapter-03-06')
+      )
+        unlockedEpisodes.push('chapter-03-06');
       publish({
         ...snapshot,
         room,
-        unlockedEpisodes: progress.unlockedEpisodes,
+        unlockedEpisodes,
         completedEpisodes: progress.completedEpisodes,
         completedChapters: progress.completedChapters,
         chapterCompleted: progress.completedChapters.includes('workshop'),
@@ -176,11 +195,7 @@ export function createSession() {
         return;
       const reflection = reflections[snapshot.room.episode];
       if (!reflection.choices.some((answer) => answer.id === choice)) return;
-      // Chapter boundaries are separate from within-chapter lesson order.
-      const next =
-        snapshot.room.episode === 'chapterFinale'
-          ? 'chapter-02-01'
-          : nextEpisodes[snapshot.room.episode];
+      const next = nextJourneyEpisode(snapshot.room.episode);
       const completedEpisodes =
         choice === reflection.correct &&
         !snapshot.completedEpisodes.includes(snapshot.room.episode)
@@ -206,6 +221,7 @@ export function createSession() {
             choice === reflection.correct),
         unlockedEpisodes:
           next &&
+          (next !== 'chapter-03-01' || stationComplete) &&
           choice === reflection.correct &&
           !snapshot.unlockedEpisodes.includes(next)
             ? [...snapshot.unlockedEpisodes, next]
@@ -237,6 +253,7 @@ export function createSession() {
         snapshot.paused !== reasons.size > 0 ||
         snapshot.externallyPaused !==
           (reasons.has('platform') || reasons.has('hidden')) ||
+        snapshot.assetsBlocked !== reasons.has('assets') ||
         snapshot.sceneSuspended !==
           [...reasons].some((reason) => reason !== 'dialogue')
       )

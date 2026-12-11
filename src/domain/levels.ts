@@ -8,9 +8,11 @@ import { stationObjectsLevel } from './station-objects';
 import { stationNextLevels } from './station-next';
 import { departureLevels } from './station-departure';
 import { finaleLevels } from './station-finale';
+import { gardenLevels } from './garden-chapter';
 
 export type Position = { x: number; y: number };
-export type DialogueSpeaker = 'cat' | 'tik' | 'marta' | 'lumi';
+export type DialogueSpeaker =
+  'cat' | 'tik' | 'marta' | 'lumi' | 'iva' | 'sana' | 'lev';
 // Physical identity is independent of text: two tiles may both say "a".
 export type Piece = Position &
   ({ id: string; kind: 'word'; word: string } | { id: string; kind: 'crate' });
@@ -21,6 +23,7 @@ export type ReferenceObject = {
   color?: 'green' | 'red';
   count?: 2;
   display?: 'card' | 'record';
+  detail?: 'drops' | 'wet-wheel' | 'wheel' | 'knot' | 'seam';
   // Captions stay in a separate text layer, never baked into artwork.
   caption?: string;
   // Illustrations on records are depictions, not people physically at the station.
@@ -42,6 +45,25 @@ export type LevelDefinition = {
   id: string;
   revision: number;
   continuation?: LevelDefinition;
+  setting?: 'greenhouse' | 'alley' | 'terrace' | 'east-gate' | 'lit-gate';
+  liveRoute?: {
+    kind: 'waymark' | 'shared-open';
+    devices: readonly {
+      label: string;
+      position: Position;
+      passage?: Position;
+      feeds: readonly (readonly { position: Position; word: string }[])[];
+    }[];
+    pickup?: Position;
+    exit: Position;
+  };
+  openSceneryOnSuccess?: boolean;
+  referenceOutcome?: {
+    id: string;
+    label: string;
+    location?: 'selected' | 'bag' | 'door';
+    detail?: ReferenceObject['detail'];
+  };
   carryReference?: boolean;
   message?: MessageContext;
   presentation?: {
@@ -56,6 +78,7 @@ export type LevelDefinition = {
     };
     rule: string;
     hint: string;
+    result?: string;
     destination: 'bag' | 'door' | 'register';
     continuationAction?: string;
   };
@@ -63,9 +86,12 @@ export type LevelDefinition = {
   rows: number;
   walls: readonly Position[];
   // Explicit reading order also supports longer / wrapped constructions.
-  slots: readonly Position[];
+  slots: readonly (Position & {
+    caption?: { command: string; meaning: string };
+  })[];
   // Only authored plural-noun lessons may leave the article position empty.
   optionalLeadingArticle?: boolean;
+  allowShorterAnswers?: boolean;
   // A contracted first tile replaces two words; empty space may remain at either edge.
   allowContractions?: boolean;
   start: Position;
@@ -132,6 +158,7 @@ function introductory(episode: 'cat' | 'key' | 'apple'): LevelDefinition {
 }
 
 export const levels: Record<EpisodeId, LevelDefinition> = {
+  ...gardenLevels,
   ...finaleLevels,
   ...departureLevels,
   ...stationNextLevels,
@@ -383,7 +410,7 @@ export function validateLevel(level: LevelDefinition): string[] {
         (a.words.length !== level.slots.length &&
           !(level.optionalLeadingArticle && a.words.length === 1) &&
           !(
-            level.message?.exchange &&
+            (level.message?.exchange || level.allowShorterAnswers) &&
             a.words.length >= 2 &&
             a.words.length <= level.slots.length
           )) ||
@@ -479,7 +506,36 @@ export function validateLevel(level: LevelDefinition): string[] {
     )
   )
     errors.push('Invalid answer referent');
-  if (!goals.length) errors.push('No goal answer');
+  if (!goals.length && !level.liveRoute) errors.push('No goal answer');
+  if (level.liveRoute) {
+    const { devices, pickup, exit } = level.liveRoute;
+    const isFree = (position: Position) =>
+      inside(position) && !walls.has(positionKey(position));
+    if (
+      !isFree(exit) ||
+      (pickup && !isFree(pickup)) ||
+      devices.some(
+        (device) =>
+          !isFree(device.position) ||
+          (device.passage && !isFree(device.passage)) ||
+          !device.feeds.length ||
+          device.feeds.some(
+            (feed) =>
+              !feed.length ||
+              feed.some(
+                ({ position, word }) =>
+                  !level.slots.some(
+                    (slot) => positionKey(slot) === positionKey(position),
+                  ) ||
+                  !level.pieces.some(
+                    (piece) => piece.kind === 'word' && piece.word === word,
+                  ),
+              ),
+          ),
+      )
+    )
+      errors.push('Invalid live route');
+  }
   if (
     level.answers.some(
       (a) =>

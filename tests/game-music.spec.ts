@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { observeFilmAudio } from './helpers/film-audio';
 import { field, talk } from './helpers/workshop';
+import { observeAudio } from './helpers/cat-audio';
 
 declare global {
   interface Window {
@@ -173,6 +174,48 @@ test('station has its own music, returns from map at the saved time and respects
   await page.getByRole('button', { name: /^Настройки/ }).click();
   await page.getByRole('checkbox', { name: 'Музыка меню и главы' }).uncheck();
   await expect.poll(async () => (await read(page)).playing).toBe(false);
+});
+
+test('garden dialogue plays over Blue-Dusk Dialogue and releases the music when muted', async ({
+  page,
+}) => {
+  await observe(page);
+  await observeAudio(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Карта фонарей/ }).click();
+  await page
+    .getByRole('combobox', { name: 'Глава путешествия' })
+    .selectOption('2');
+  await page.getByRole('button', { name: /^Эпизод 1:/ }).click();
+  await page.getByRole('button', { name: 'DEV · Открыть эпизод' }).click();
+  await playing(page, 'blue-dusk-dialogue');
+  const dialogue = page.locator('.cat-dialogue');
+  const activeVoices = () =>
+    page.evaluate(() =>
+      window.voiceTestPlayers
+        .filter(
+          (player) => !player.paused && !player.ended && player.currentTime > 0,
+        )
+        .map((player) => player.currentSrc),
+    );
+  await expect
+    .poll(activeVoices)
+    .toEqual([expect.stringContaining('/garden/tik/')]);
+  await dialogue.getByRole('button', { name: 'Дальше', exact: true }).click();
+  await expect
+    .poll(activeVoices)
+    .toEqual([expect.stringContaining('/garden/iva/')]);
+  await expect.poll(async () => (await read(page)).gain).toBeLessThan(0.2);
+  const voice = dialogue.getByRole('button', { name: 'Голос персонажа' });
+  await voice.click();
+  await expect.poll(activeVoices).toEqual([]);
+  await expect.poll(async () => (await read(page)).gain).toBeGreaterThan(0.6);
+  await playing(page, 'blue-dusk-dialogue');
+  await voice.click();
+  await dialogue.getByRole('button', { name: 'Повторить реплику' }).click();
+  await expect
+    .poll(activeVoices)
+    .toEqual([expect.stringContaining('/garden/iva/')]);
 });
 
 test('station film music follows the video, can be muted separately and gives way to the chapter track', async ({
