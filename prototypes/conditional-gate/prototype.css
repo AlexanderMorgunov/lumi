@@ -1,0 +1,142 @@
+.brief {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.command {
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid #b29c6680;
+  border-radius: 10px;
+  background: #18332ff5;
+  color: #fff1ce;
+  text-align: center;
+}
+
+.command[data-open='true'] {
+  border-color: #f1d596;
+}
+
+.phrase {
+  font:
+    600 clamp(1rem, 3vw, 1.4rem) Georgia,
+    serif;
+}
+
+#condition {
+  border-bottom: 1px solid #d9ae63;
+  color: #ffe0a1;
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+  margin-top: 5px;
+  color: #dfd8bd;
+  font-size: 0.73rem;
+}
+
+.command[data-open='true'] #gate-status {
+  color: #ffe0a1;
+}
+
+.conditional-gate .board {
+  --col: calc(100% / 7);
+  width: min(100%, 760px);
+  max-height: min(485px, 76vw);
+}
+
+.conditional-gate .cells {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.conditional-gate .word {
+  font-size: clamp(0.9rem, 3.6vw, 1.8rem);
+}
+
+.board[data-condition]:not([data-condition='']) .slot {
+  border-style: solid;
+  background: #d7a64a63;
+}
+
+.bag,
+.lamp img {
+  padding: 2px;
+  object-fit: contain;
+}
+
+.lamp img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lamp .lit {
+  visibility: hidden;
+}
+
+.board[data-lamp='on'] .lamp img:first-child {
+  visibility: hidden;
+}
+
+.board[data-lamp='on'] .lamp .lit {
+  visibility: visible;
+  filter: drop-shadow(0 0 9px #ffd67c);
+}
+
+.plate {
+  display: grid;
+  place-items: end center;
+  border: 1px solid #ddc293;
+  border-radius: 6px;
+  background: radial-gradient(ellipse, #66684d, #363d33);
+  box-shadow: inset 0 2px #c8b79075;
+  color: #fff0c5;
+  font-size: clamp(0.55rem, 2vw, 0.78rem);
+  font-weight: 650;
+  transform: scale(0.88, 0.8);
+}
+
+.plate span {
+  position: absolute;
+  top: calc(100% + 2px);
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #233b30;
+}
+
+.board[data-lamp='on'] .plate {
+  border-color: #ffe3a2;
+  background: #bb9557;
+  box-shadow: 0 0 8px #f5cb7180;
+}
+
+@media (orientation: landscape) and (max-height: 450px) {
+  .brief {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    align-items: center;
+  }
+
+  .command {
+    padding: 3px 5px;
+  }
+
+  .phrase {
+    font-size: clamp(0.82rem, 3.2vw, 1rem);
+  }
+
+  .readout {
+    margin-top: 2px;
+    font-size: 0.65rem;
+  }
+
+  .conditional-gate .word {
+    font-size: clamp(0.75rem, 3.4vw, 1.05rem);
+  }
+}
