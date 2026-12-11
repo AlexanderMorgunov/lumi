@@ -1,5 +1,6 @@
 import manifest from './cat-voice-manifest.json';
 import stationManifest from './station-voice-manifest.json';
+import gardenManifest from './garden-voice-manifest.json';
 import { dialogueSpeaker } from '../domain/dialogue';
 import { firstDialogue } from '../domain/first-dialogue';
 import { firstLesson } from '../domain/first-lesson';
@@ -31,7 +32,9 @@ export function catVoiceClip(
     const clips: readonly ((typeof manifest.clips)[number] & {
       speaker: string;
       voiceId: string;
-    })[] = stationManifest.clips;
+    })[] = room.definition.setting
+      ? gardenManifest.clips
+      : stationManifest.clips;
     return clips.find(
       (clip) =>
         clip.id === line.id &&

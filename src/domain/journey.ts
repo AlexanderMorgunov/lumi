@@ -1,4 +1,5 @@
 import type { EpisodeId } from './episodes';
+import { gardenEpisodes } from './garden-chapter';
 
 export const chapterThreeStops: readonly {
   title: string;
@@ -30,6 +31,28 @@ export const chapterThreeStops: readonly {
     topic: 'Принадлежность · my, your',
     ids: ['chapter-03-05'],
   },
+  ...(
+    [
+      ['chapter-03-06', 'Владелец и держатель · his, her'],
+      ['chapter-03-07', 'Общие вещи · our, their, your'],
+      ['chapter-03-08', 'Имя владельца · ’s и сокращение is'],
+      ['chapter-03-09', 'Вопрос о владельце · whose · сигнальная развилка'],
+      [
+        'chapter-03-10',
+        'Притяжательные местоимения · mine, yours, his, hers, ours, theirs',
+      ],
+      ['chapter-03-11', 'Принадлежность и сокращение · its, it’s'],
+      ['chapter-03-12', 'У кого вещь · I, you, we, they + have'],
+      ['chapter-03-13', 'У кого вещь · he, she, it и имя + has'],
+      ['chapter-03-14', 'Какая схема · that map, the old map'],
+      ['chapter-03-15', 'Сигнал мельнику · have, has, is · общий паз'],
+      ['chapter-03-16', 'Записка Ивы · принадлежность и передача'],
+    ] as const
+  ).map(([id, topic]) => ({
+    title: gardenEpisodes[id].title,
+    topic,
+    ids: [id],
+  })),
 ];
 
 export const chapterTwoStops: readonly {

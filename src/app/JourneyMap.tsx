@@ -69,12 +69,24 @@ const stationAnchors = [
   [65, 23, 52, 34],
 ] as const;
 
+// Lamp feet follow the painted road in each composition (wide x/y, portrait x/y).
 const gardenAnchors = [
-  [13, 82, 22, 83],
-  [30, 74, 61, 73],
-  [49, 65, 34, 59],
-  [68, 55, 73, 49],
-  [85, 45, 48, 38],
+  [21, 81, 20, 86],
+  [34, 75, 40, 83],
+  [47, 72, 59, 78],
+  [60, 71, 78, 75],
+  [71, 71, 92, 65],
+  [80, 68, 68, 62],
+  [89, 55, 47, 62],
+  [71, 49, 25, 61],
+  [58, 50, 9, 55],
+  [41, 51, 29, 50],
+  [24, 50, 52, 50],
+  [9, 44, 75, 49],
+  [34, 29, 91, 44],
+  [49, 28, 70, 39],
+  [65, 26, 46, 39],
+  [81, 23, 19, 38],
 ] as const;
 const drops = Array.from(
   { length: 42 },
@@ -154,6 +166,8 @@ export function JourneyMap({
   onClose,
   onBack,
   fromTitle = false,
+  initialChapter,
+  onGardenFinale,
 }: {
   snapshot: SessionSnapshot;
   onEnter: (id: EpisodeId) => void;
@@ -161,13 +175,16 @@ export function JourneyMap({
   onClose: () => void;
   onBack?: () => void;
   fromTitle?: boolean;
+  initialChapter?: number;
+  onGardenFinale?: () => void;
 }) {
   const [chapter, setChapter] = useState(
-    snapshot.room.definition.setting
-      ? 2
-      : snapshot.room.definition.message
-        ? 1
-        : 0,
+    initialChapter ??
+      (snapshot.room.definition.setting
+        ? 2
+        : snapshot.room.definition.message
+          ? 1
+          : 0),
   );
   const garden = chapter === 2;
   const station = chapter === 1;
@@ -247,11 +264,17 @@ export function JourneyMap({
           aria-label={garden ? 'Эпизоды третьей главы' : 'Эпизоды второй главы'}
         >
           {garden && (
-            <img
-              className="garden-map-art"
-              src={`${import.meta.env.BASE_URL}art/garden/alley-v1.webp`}
-              alt=""
-            />
+            <picture>
+              <source
+                media="(max-aspect-ratio: 1/1)"
+                srcSet={`${import.meta.env.BASE_URL}art/journey/garden-road-portrait-v1.webp`}
+              />
+              <img
+                className="garden-map-art"
+                src={`${import.meta.env.BASE_URL}art/journey/garden-road-wide-v1.webp`}
+                alt=""
+              />
+            </picture>
           )}
           <div className="rain-layer" aria-hidden="true">
             {drops.map((style, i) => (
@@ -263,9 +286,12 @@ export function JourneyMap({
             <h3>{location.title}</h3>
             <p>
               {garden
-                ? snapshot.unlockedEpisodes.includes('chapter-03-01')
-                  ? 'От теплицы к центральной аллее'
-                  : 'Путь откроется после финала станции'
+                ? completed === stops.length
+                  ? 'Глава пройдена. Дальше — Мельница над ручьём'
+                  : completed > 0 ||
+                      snapshot.unlockedEpisodes.includes('chapter-03-01')
+                    ? 'От теплицы к восточной калитке'
+                    : 'Путь откроется после финала станции'
                 : snapshot.unlockedEpisodes.includes('chapter-02-01')
                   ? 'Группы, готовность и первые вопросы'
                   : 'Путь откроется после финала мастерской'}
@@ -291,7 +317,8 @@ export function JourneyMap({
                     '--y': `${y}%`,
                     '--px': `${px}%`,
                     '--py': `${py}%`,
-                    '--compact-y': `${i === 9 ? 65 : i >= 18 ? 19 : y}%`,
+                    '--garden-lamp-depth': garden ? i : undefined,
+                    '--compact-y': `${garden ? y : i === 9 ? 65 : i >= 18 ? 19 : y}%`,
                   } as CSSProperties
                 }
                 data-side={x > 60 || px > 70 ? 'left' : 'right'}
@@ -387,7 +414,7 @@ export function JourneyMap({
       <footer className="overview-footer">
         <p>
           {garden
-            ? `${completed} из ${stops.length} доступных эпизодов завершено`
+            ? `${completed} из ${stops.length} эпизодов завершено`
             : station
               ? `${completed} из ${stops.length} эпизодов завершено`
               : location.available
@@ -397,6 +424,11 @@ export function JourneyMap({
         <p className="overview-tip">Нажми фонарь — узнай тему</p>
         {chapter === 0 && current >= 0 && (
           <button onClick={() => setSelected(current)}>К фонарю Люми</button>
+        )}
+        {garden && onGardenFinale && (
+          <button disabled={snapshot.externallyPaused} onClick={onGardenFinale}>
+            Финал главы
+          </button>
         )}
         <button
           className="overview-info"

@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { dialogueStory } from '../domain/dialogue';
 import { episodes, reflections, type EpisodeId } from '../domain/episodes';
 import { levels, type LevelDefinition } from '../domain/levels';
-import { isWall, type PuzzleState, type Room } from '../domain/puzzle';
+import {
+  isWall,
+  recoveryThreshold,
+  type PuzzleState,
+  type Room,
+} from '../domain/puzzle';
 import { isWordId, type WordId } from '../domain/wordbook';
 
 export const CHECKPOINT_VERSION = 1;
@@ -117,10 +122,21 @@ const puzzle = room.extend({
       }),
     )
     .max(12),
+  recovery: z
+    .record(
+      id,
+      z.object({
+        failures: z.number().int().min(1).max(recoveryThreshold),
+        checked: z.boolean(),
+      }),
+    )
+    .optional(),
   hintUsed: z.boolean(),
 });
 const resume = z.object({
   screen: z.enum(['workshop', 'station-road']),
+  gardenArrival: z.literal(true).optional(),
+  gardenFinale: z.enum(['garden-road', 'garden-finale']).optional(),
   walking: z.boolean(),
   conversation: z.enum(['meet', 'rule', 'task', 'success']).nullable(),
   line: index,
@@ -192,6 +208,9 @@ export function encodeCheckpoint(
         .slice(puzzle.episode === active ? -12 : -2)
         .map(storeRoom),
       attempts: puzzle.attempts.slice(-12),
+      recovery: Object.keys(puzzle.recovery).length
+        ? puzzle.recovery
+        : undefined,
       hintUsed: puzzle.hintUsed,
     })),
   };
@@ -226,6 +245,16 @@ function restoreRoom(stored: StoredRoom, episode: EpisodeId): Room | null {
     new Set(fields.pieces.map(({ id }) => id)).size !== fields.pieces.length
   )
     return null;
+  if (episode === 'chapter-03-04') {
+    // This pair stays in place. Refresh its caption to match the current scene.
+    const authored = layout.reference?.objects.find(
+      ({ id }) => id === 'far-boxes',
+    );
+    const saved = fields.reference?.objects.find(
+      ({ id }) => id === 'far-boxes',
+    );
+    if (authored && saved) saved.label = authored.label;
+  }
   return { ...fields, episode, definition: layout, rootDefinition };
 }
 
@@ -236,6 +265,16 @@ export function decodeCheckpoint(payload: unknown) {
   if (
     !progress.unlockedEpisodes.includes('cat') ||
     !progress.unlockedEpisodes.includes(progress.active) ||
+    (progress.resume.gardenArrival &&
+      (progress.resume.screen !== 'workshop' ||
+        progress.resume.gardenFinale !== undefined ||
+        !progress.completedChapters.includes('station') ||
+        !progress.unlockedEpisodes.includes('chapter-03-01') ||
+        progress.completedEpisodes.includes('chapter-03-01') ||
+        rooms.some(({ episode }) => episode === 'chapter-03-01'))) ||
+    (progress.resume.gardenFinale !== undefined &&
+      (progress.resume.screen !== 'workshop' ||
+        !progress.completedEpisodes.includes('chapter-03-16'))) ||
     progress.completedEpisodes.some(
       (episode) => !progress.unlockedEpisodes.includes(episode),
     ) ||
@@ -248,6 +287,7 @@ export function decodeCheckpoint(payload: unknown) {
     episode,
     explanations,
     attempts,
+    recovery,
     hintUsed,
     history: prior,
     ...saved
@@ -272,11 +312,13 @@ export function decodeCheckpoint(payload: unknown) {
       return null;
     restored.push({
       ...current,
+      grab: null,
       history: history.filter((state) => state !== null),
       explanations: restoredExplanations.filter(
         (choice) => choice !== undefined,
       ),
       attempts,
+      recovery: recovery ?? {},
       hintUsed,
       feedback: 'start',
       revision: 0,

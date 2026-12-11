@@ -45,7 +45,19 @@ export type LevelDefinition = {
   id: string;
   revision: number;
   continuation?: LevelDefinition;
-  setting?: 'greenhouse' | 'alley';
+  setting?: 'greenhouse' | 'alley' | 'terrace' | 'east-gate' | 'lit-gate';
+  liveRoute?: {
+    kind: 'waymark' | 'shared-open';
+    devices: readonly {
+      label: string;
+      position: Position;
+      passage?: Position;
+      feeds: readonly (readonly { position: Position; word: string }[])[];
+    }[];
+    pickup?: Position;
+    exit: Position;
+  };
+  openSceneryOnSuccess?: boolean;
   referenceOutcome?: {
     id: string;
     label: string;
@@ -74,9 +86,12 @@ export type LevelDefinition = {
   rows: number;
   walls: readonly Position[];
   // Explicit reading order also supports longer / wrapped constructions.
-  slots: readonly Position[];
+  slots: readonly (Position & {
+    caption?: { command: string; meaning: string };
+  })[];
   // Only authored plural-noun lessons may leave the article position empty.
   optionalLeadingArticle?: boolean;
+  allowShorterAnswers?: boolean;
   // A contracted first tile replaces two words; empty space may remain at either edge.
   allowContractions?: boolean;
   start: Position;
@@ -395,7 +410,7 @@ export function validateLevel(level: LevelDefinition): string[] {
         (a.words.length !== level.slots.length &&
           !(level.optionalLeadingArticle && a.words.length === 1) &&
           !(
-            level.message?.exchange &&
+            (level.message?.exchange || level.allowShorterAnswers) &&
             a.words.length >= 2 &&
             a.words.length <= level.slots.length
           )) ||
@@ -491,7 +506,36 @@ export function validateLevel(level: LevelDefinition): string[] {
     )
   )
     errors.push('Invalid answer referent');
-  if (!goals.length) errors.push('No goal answer');
+  if (!goals.length && !level.liveRoute) errors.push('No goal answer');
+  if (level.liveRoute) {
+    const { devices, pickup, exit } = level.liveRoute;
+    const isFree = (position: Position) =>
+      inside(position) && !walls.has(positionKey(position));
+    if (
+      !isFree(exit) ||
+      (pickup && !isFree(pickup)) ||
+      devices.some(
+        (device) =>
+          !isFree(device.position) ||
+          (device.passage && !isFree(device.passage)) ||
+          !device.feeds.length ||
+          device.feeds.some(
+            (feed) =>
+              !feed.length ||
+              feed.some(
+                ({ position, word }) =>
+                  !level.slots.some(
+                    (slot) => positionKey(slot) === positionKey(position),
+                  ) ||
+                  !level.pieces.some(
+                    (piece) => piece.kind === 'word' && piece.word === word,
+                  ),
+              ),
+          ),
+      )
+    )
+      errors.push('Invalid live route');
+  }
   if (
     level.answers.some(
       (a) =>

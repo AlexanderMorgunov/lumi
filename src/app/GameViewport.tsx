@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { GameSession } from '../game/session';
 import type { Direction, PuzzleAction } from '../domain/puzzle';
-import type { SceneLoadState, WordTarget } from '../game/create-game';
+import type {
+  SceneLoadState,
+  SlotCaption,
+  WordTarget,
+} from '../game/create-game';
 import type { CatMouth } from '../game/cat-mouth';
 
 const directions: Record<string, Direction> = {
@@ -47,6 +51,7 @@ export function GameViewport({
   active: boolean;
 }) {
   const [targets, setTargets] = useState<WordTarget[]>([]);
+  const [captions, setCaptions] = useState<SlotCaption[]>([]);
   const relayout = useRef<(() => void) | undefined>(undefined);
   const retryScene = useRef<(() => void) | undefined>(undefined);
   const setSceneActive = useRef<((active: boolean) => void) | undefined>(
@@ -81,8 +86,11 @@ export function GameViewport({
           parent,
           session,
           onLoadState,
-          (words) => {
-            if (!cancelled) setTargets(words);
+          (words, slots) => {
+            if (!cancelled) {
+              setTargets(words);
+              setCaptions(slots);
+            }
           },
           getMouth,
           activeRef.current,
@@ -175,7 +183,7 @@ export function GameViewport({
         tabIndex={loadState === 'ready' && !conversation ? 0 : -1}
         aria-busy={loadState === 'loading'}
         role="group"
-        aria-label="Игровое поле. WASD или стрелки — ход и толкание, Z — отмена, Enter — передать фразу, Escape — меню."
+        aria-label="Игровое поле. WASD или стрелки — ход и толкание, E — захват или отпускание таблички, Z — отмена, Enter — передать фразу, Escape — меню."
         onPointerDown={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           if (
@@ -228,16 +236,46 @@ export function GameViewport({
             event.preventDefault();
             if (!event.repeat) onAction({ type: 'undo' });
           }
+          if (event.code === 'KeyE' && !listening) {
+            event.preventDefault();
+            if (!event.repeat) onAction({ type: 'grab' });
+          }
           if (event.key === 'Enter') {
             event.preventDefault();
             if (!event.repeat) onAction({ type: 'apply' });
           }
           if (event.key === 'Escape') {
             event.preventDefault();
-            if (!event.repeat) onMenu();
+            if (!event.repeat) {
+              const { paused, room } = session.getSnapshot();
+              if (!paused && !listening && room.grab)
+                onAction({ type: 'grab' });
+              else onMenu();
+            }
           }
         }}
       >
+        {loadState === 'ready' && !conversation && captions.length > 0 && (
+          <div
+            className="slot-captions"
+            role="group"
+            aria-label="Команды пазов слева направо"
+          >
+            {captions.map(({ command, meaning, x, y, width }) => (
+              <div
+                key={command}
+                className="slot-caption"
+                data-compact={width < 110}
+                style={{ left: x, top: y, width }}
+              >
+                <span>
+                  <b lang="en">{command}</b>
+                  <small>{meaning}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         {listening && loadState === 'ready' && (
           <div
             className="word-hit-layer"

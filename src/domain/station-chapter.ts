@@ -5,6 +5,8 @@ export const stationEpisode = 'chapter-02-01' as const;
 export type StationParticipantId = 'lumi' | 'marta' | 'tik';
 export type ParticipantId = StationParticipantId | 'iva' | 'sana' | 'lev';
 export type MessageContext = {
+  audienceLabel?: string;
+  question?: boolean;
   speaker: ParticipantId;
   recipient: ParticipantId;
   subject?: ParticipantId;

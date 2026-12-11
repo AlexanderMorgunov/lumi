@@ -1,38 +1,14 @@
-.chapter-arrival {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  overflow-y: auto;
-  display: flex;
-  align-items: center;
-  padding: clamp(24px, 6vw, 100px);
-  background:
-    linear-gradient(90deg, #101f23f5, #101f23bc 48%, #101f2333),
-    url('/art/station/station-v1.webp') center / cover;
+@media (max-width: 600px) and (orientation: portrait) {
+  .station-arrival-film .film-caption {
+    top: min(calc(50% + 28.125vw + 12px), calc(100% - 5rem));
+    bottom: auto;
+  }
+  .garden-arrival-film video {
+    object-fit: cover;
+    object-position: 55% center;
+  }
 }
-.arrival-copy {
-  max-width: 580px;
-}
-.arrival-copy h1 {
-  font-family: 'Lora', Georgia, serif;
-  font-size: clamp(36px, 5vw, 64px);
-  line-height: 1.15;
-  margin: 18px 0 24px;
-  color: #fff0d1;
-}
-.arrival-copy p {
-  font-size: 18px;
-  line-height: 1.65;
-}
-.arrival-topic {
-  color: #dfc18b;
-}
-.arrival-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-}
+
 .station-speaker-name {
   display: block;
   color: #e5c58b;
@@ -65,6 +41,60 @@
 .garden-portrait {
   object-fit: cover;
   object-position: center 30%;
+}
+.slot-captions {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.slot-caption {
+  position: absolute;
+  height: 0;
+}
+.slot-caption > span {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 3px 7px;
+  border: 1px solid #c8ae77;
+  border-radius: 5px;
+  background: #19372f;
+  color: #ffe6ad;
+  font:
+    14px/1.2 system-ui,
+    sans-serif;
+  text-align: center;
+}
+.slot-caption small {
+  display: block;
+  color: #eee9dc;
+  font-size: 11px;
+}
+.slot-caption::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -1px;
+  height: 5px;
+  border-left: 2px solid #e8c98c;
+}
+.slot-caption[data-compact='true'] > span {
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.slot-caption[data-compact='true']:first-child > span {
+  left: min(0px, calc(100% - 40px));
+  transform: translateX(-100%);
+}
+.slot-caption[data-compact='true']:last-child > span {
+  left: max(0px, calc(40px - 100%));
+  transform: none;
+}
+.slot-caption[data-compact='true'] small {
+  font-size: 10px;
 }
 .station-portrait-tik .station-portrait-sheet {
   width: 200%;
@@ -183,7 +213,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* The lamp anchors use percentages of the complete painting. */
+  object-fit: fill;
   pointer-events: none;
   z-index: -1;
 }
@@ -209,25 +240,6 @@
   color: #d1d7c9;
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .chapter-arrival {
-    padding: 20px 36px;
-    align-items: safe center;
-  }
-  .arrival-copy {
-    max-width: 650px;
-  }
-  .arrival-copy h1 {
-    font-size: 34px;
-    margin: 10px 0;
-  }
-  .arrival-copy p {
-    font-size: 15px;
-    line-height: 1.4;
-    margin: 9px 0;
-  }
-  .arrival-actions {
-    margin-top: 14px;
-  }
   .message-context {
     top: 59px;
     padding: 5px 10px;
@@ -288,15 +300,6 @@
   .station-map-title p {
     font-size: 12px;
   }
-  .chapter-arrival {
-    padding: 28px 22px;
-  }
-  .arrival-copy p {
-    font-size: 16px;
-  }
-  .arrival-actions {
-    flex-direction: column;
-  }
   .message-context {
     top: 112px;
     width: max-content;
@@ -313,5 +316,48 @@
   .cat-dialogue .dialogue-lumi-portrait {
     width: 60px;
     height: 60px;
+  }
+}
+
+.journey-overview .garden-map .lantern-stop {
+  --garden-lamp-height: clamp(
+    44px,
+    17cqh - var(--garden-lamp-depth) * 0.18cqh,
+    calc(144px - var(--garden-lamp-depth) * 1.4px)
+  );
+  width: max(44px, calc(var(--garden-lamp-height) * 0.42));
+  height: max(44px, var(--garden-lamp-height));
+}
+.journey-overview .garden-map .lantern-stop .road-lamp {
+  position: absolute;
+  bottom: 0;
+  height: var(--garden-lamp-height);
+  max-width: none;
+}
+.garden-map .road-number {
+  min-width: 32px;
+  font-size: 13px;
+}
+@media (max-aspect-ratio: 1/1) {
+  .journey-overview .garden-map .lantern-stop {
+    --garden-lamp-height: clamp(
+      44px,
+      10cqh - var(--garden-lamp-depth) * 0.1cqh,
+      calc(72px - var(--garden-lamp-depth) * 0.8px)
+    );
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .garden-map .station-map-title {
+    /* The chapter selector already names the garden above the road. */
+    clip-path: inset(50%);
+  }
+  .journey-overview .garden-map .lantern-stop {
+    top: max(44px, var(--compact-y));
+    --garden-lamp-height: clamp(
+      32px,
+      19cqh - var(--garden-lamp-depth) * 0.55cqh,
+      76px
+    );
   }
 }

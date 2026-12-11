@@ -9,6 +9,7 @@ const tracks = [
   ['menu', 'the-road-is-sleeping'],
   ['workshop', 'martas-workshop'],
   ['station', 'letters-in-the-rain'],
+  ['garden', 'blue-dusk-dialogue'],
 ];
 if (only && !tracks.some(([id]) => id === only))
   throw new Error(`Unknown music track: ${only}`);

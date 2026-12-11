@@ -1,0 +1,197 @@
+.garden-film,
+.garden-completion {
+  --finale-edge: clamp(1rem, 3vw, 3rem);
+  --finale-gold: #f0ce8b;
+  --finale-line: #f0ce8b45;
+  --finale-heading: 'Lora', Georgia, serif;
+  color: #fff3de;
+}
+
+.garden-film {
+  display: grid;
+  align-content: space-between;
+  overflow: auto;
+  background: #081311;
+}
+.garden-film video {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.garden-film-header,
+.garden-film-footer {
+  display: flex;
+  padding-inline: var(--finale-edge);
+}
+.garden-film-header {
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding-block: max(1rem, env(safe-area-inset-top)) 2rem;
+  background: linear-gradient(#071411ee, #071411bb 65%, transparent);
+}
+.garden-film-header h1 {
+  margin: 0;
+  font: 500 clamp(1rem, 1.4vw + 0.65rem, 2rem)/1.2 var(--finale-heading);
+}
+.garden-film-actions,
+.garden-completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.garden-film-actions button,
+.garden-completion-actions button {
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--finale-line);
+  border-radius: 0.25rem;
+  background: #0c1a17f0;
+  color: #fff3de;
+}
+.garden-film-actions button:hover:enabled,
+.garden-completion-actions button:not(.primary):hover:enabled {
+  background: #263b32;
+}
+.garden-film-actions .garden-film-voice {
+  min-width: 44px;
+  padding-inline: 0.5rem;
+}
+.garden-film-footer {
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.75rem max(1.15rem, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #071411dd 46%, #071411);
+}
+.garden-film-footer p {
+  padding: 0.5rem 1rem;
+  margin: 0;
+  max-width: 39rem;
+  border-radius: 0.25rem;
+  background: #081513ed;
+  font: 500 clamp(1.0625rem, 1vw + 0.6rem, 1.5rem)/1.45 var(--finale-heading);
+  text-align: center;
+  text-wrap: balance;
+}
+.garden-film-footer p:empty {
+  display: none;
+}
+.garden-film-footer progress {
+  width: min(100%, 33rem);
+  height: 4px;
+  accent-color: var(--finale-gold);
+}
+
+.garden-completion {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background:
+    linear-gradient(
+      90deg,
+      #081714ed 3%,
+      #081714e8 23%,
+      #0817145c 59%,
+      #08171412
+    ),
+    linear-gradient(0deg, #081714fa, #08171432 44%, transparent 64%),
+    #132720 url('/art/garden/finale-mill-v1.webp') 65% 54% / cover no-repeat;
+}
+.garden-completion-layout {
+  box-sizing: border-box;
+  width: min(94rem, 100%);
+  margin: auto auto 0;
+  padding: clamp(2rem, 9.5vh, 7rem) clamp(1rem, 7.7vw, 7rem);
+}
+.garden-completion-panel {
+  max-width: 34.5rem;
+  border-block-start: 1px solid var(--finale-line);
+  padding-block-start: 1.2rem;
+}
+.garden-completion-status {
+  margin: 0;
+  color: var(--finale-gold);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.garden-completion h1 {
+  margin-block: 0.55rem 0.8rem;
+  font: 500 clamp(2.15rem, 4.12vw, 5rem)/1.08 var(--finale-heading);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.garden-completion-next {
+  max-width: 30rem;
+  margin: 0;
+  font-size: clamp(1.0625rem, 0.7vw + 0.7rem, 1.25rem);
+  line-height: 1.5;
+}
+.garden-completion-note {
+  margin: 0.8rem 0 0;
+  color: #e5d7ba;
+}
+.garden-completion-actions {
+  margin-block-start: clamp(1rem, 3vh, 2rem);
+}
+.garden-completion-actions .primary {
+  border-color: #ffe6aa;
+  background: var(--finale-gold);
+  color: #101914;
+}
+.garden-completion-actions .primary:hover:enabled {
+  background: #ffe6a9;
+}
+
+@media (orientation: portrait) {
+  .garden-film video {
+    top: 8%;
+    height: 83%;
+    object-fit: cover;
+    object-position: 72% center;
+  }
+  .garden-film-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding-bottom: 0.7rem;
+  }
+  .garden-completion {
+    background:
+      linear-gradient(0deg, #081714 33%, #08171422 70%, transparent),
+      #132720 url('/art/garden/finale-mill-v1.webp') 72% top / auto 66%
+        no-repeat;
+  }
+  .garden-completion-layout {
+    padding: max(36dvh, 9rem) var(--finale-edge)
+      max(1.4rem, env(safe-area-inset-bottom));
+  }
+  .garden-completion h1 {
+    text-wrap: initial;
+  }
+  .garden-completion-actions {
+    flex-direction: column;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .garden-completion-layout {
+    padding: 1.4rem var(--finale-edge);
+  }
+  .garden-completion-panel {
+    padding-block-start: 0.75rem;
+  }
+  .garden-completion h1 {
+    margin-block: 0.35rem 0.5rem;
+  }
+  .garden-film-header {
+    padding-block-end: 1rem;
+  }
+  .garden-film-footer {
+    gap: 0.4rem;
+    padding-block: 0.5rem;
+  }
+}

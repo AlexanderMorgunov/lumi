@@ -1,41 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-type Probe = {
-  sources: { node: AudioBufferSourceNode; active: boolean; offset: number }[];
-};
-declare global {
-  interface Window {
-    soundscapeProbe: Probe;
-  }
-}
-
-// Observe real browser decoding and source lifetimes, without replacing playback.
-async function observe(page: Page) {
-  await page.addInitScript(() => {
-    window.soundscapeProbe = { sources: [] };
-    const create = AudioContext.prototype.createBufferSource;
-    AudioContext.prototype.createBufferSource = function () {
-      const node = create.call(this);
-      const entry = { node, active: false, offset: 0 };
-      window.soundscapeProbe.sources.push(entry);
-      const start = node.start.bind(node);
-      const stop = node.stop.bind(node);
-      node.start = (when, offset, duration) => {
-        entry.active = true;
-        entry.offset = offset ?? 0;
-        start(when, offset, duration);
-      };
-      node.stop = (when) => {
-        entry.active = false;
-        stop(when);
-      };
-      node.addEventListener('ended', () => {
-        entry.active = false;
-      });
-      return node;
-    };
-  });
-}
+import { observeFilmAudio as observe } from './helpers/film-audio';
 const active = (page: Page) =>
   page.evaluate(
     () =>

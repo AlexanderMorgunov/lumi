@@ -1,17 +1,17 @@
 import cues from './cat-mouth-cues.json';
 import stationCues from './station-mouth-cues.json';
+import gardenCues from './garden-mouth-cues.json';
 
 export type CatMouth = 'rest' | 'closed' | 'open';
 type CueCollection = {
   step: number;
   clips: readonly { file: string; frames: string }[];
 };
-let catTimeline: CueCollection = cues;
-let stationTimeline: CueCollection = stationCues;
+let timelines: readonly CueCollection[] = [cues, stationCues, gardenCues];
 const clips = new Map<string, { frames: string; step: number }>();
 function refreshTimelines() {
   clips.clear();
-  for (const timeline of [catTimeline, stationTimeline])
+  for (const timeline of timelines)
     for (const clip of timeline.clips)
       clips.set(clip.file, { frames: clip.frames, step: timeline.step });
 }
@@ -49,14 +49,15 @@ if (import.meta.hot) {
     return value as CueCollection;
   }
   import.meta.hot.accept(
-    ['./cat-mouth-cues.json', './station-mouth-cues.json'],
+    [
+      './cat-mouth-cues.json',
+      './station-mouth-cues.json',
+      './garden-mouth-cues.json',
+    ],
     (updates: readonly unknown[]) => {
-      const nextCat =
-        updates[0] === undefined ? catTimeline : readUpdate(updates[0]);
-      const nextStation =
-        updates[1] === undefined ? stationTimeline : readUpdate(updates[1]);
-      catTimeline = nextCat;
-      stationTimeline = nextStation;
+      timelines = timelines.map((timeline, index) =>
+        updates[index] === undefined ? timeline : readUpdate(updates[index]),
+      );
       refreshTimelines();
     },
   );

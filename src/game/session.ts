@@ -23,6 +23,7 @@ export type SessionSnapshot = {
   paused: boolean;
   closed: boolean;
   externallyPaused: boolean;
+  assetsBlocked: boolean;
   sceneSuspended: boolean;
   unlockedEpisodes: readonly EpisodeId[];
   completedEpisodes: readonly EpisodeId[];
@@ -46,6 +47,7 @@ export function createSession() {
     paused: false,
     closed: false,
     externallyPaused: false,
+    assetsBlocked: false,
     sceneSuspended: false,
     unlockedEpisodes: ['cat'],
     completedEpisodes: [],
@@ -76,6 +78,7 @@ export function createSession() {
         : next.encounteredWords,
       externallyPaused:
         next.closed || reasons.has('platform') || reasons.has('hidden'),
+      assetsBlocked: reasons.has('assets'),
       // Dialogue pauses puzzle input; its character presentation may continue.
       sceneSuspended:
         next.closed || [...reasons].some((reason) => reason !== 'dialogue'),
@@ -115,14 +118,22 @@ export function createSession() {
       for (const previous of progress.rooms) {
         if (previous !== room) rooms.set(previous.episode, previous);
       }
+      const unlockedEpisodes = [...progress.unlockedEpisodes];
+      if (
+        progress.completedChapters.includes('station') &&
+        !unlockedEpisodes.includes('chapter-03-01')
+      )
+        unlockedEpisodes.push('chapter-03-01');
+      // Episode 05 was the end of the first Gardens build.
+      if (
+        progress.completedEpisodes.includes('chapter-03-05') &&
+        !unlockedEpisodes.includes('chapter-03-06')
+      )
+        unlockedEpisodes.push('chapter-03-06');
       publish({
         ...snapshot,
         room,
-        unlockedEpisodes:
-          progress.completedChapters.includes('station') &&
-          !progress.unlockedEpisodes.includes('chapter-03-01')
-            ? [...progress.unlockedEpisodes, 'chapter-03-01']
-            : progress.unlockedEpisodes,
+        unlockedEpisodes,
         completedEpisodes: progress.completedEpisodes,
         completedChapters: progress.completedChapters,
         chapterCompleted: progress.completedChapters.includes('workshop'),
@@ -165,7 +176,7 @@ export function createSession() {
       )
         return false;
       developmentRun ||= !snapshot.unlockedEpisodes.includes(episode);
-      rooms.set(snapshot.room.episode, snapshot.room);
+      rooms.set(snapshot.room.episode, { ...snapshot.room, grab: null });
       const room = rooms.get(episode) ?? createPuzzle(episode);
       publish({
         ...snapshot,
@@ -242,6 +253,7 @@ export function createSession() {
         snapshot.paused !== reasons.size > 0 ||
         snapshot.externallyPaused !==
           (reasons.has('platform') || reasons.has('hidden')) ||
+        snapshot.assetsBlocked !== reasons.has('assets') ||
         snapshot.sceneSuspended !==
           [...reasons].some((reason) => reason !== 'dialogue')
       )

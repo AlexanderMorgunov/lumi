@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
-import type { Direction, Position } from '../domain/puzzle';
+import {
+  grabTargets,
+  type Direction,
+  type Position,
+  type PuzzleState,
+} from '../domain/puzzle';
 import { episodes } from '../domain/episodes';
+import { deviceOpen, signalPathOpen } from '../domain/garden-live';
 import {
   loadSceneImage,
   propTexture,
@@ -9,7 +15,7 @@ import {
 } from './scene-assets';
 import { boardGeometry, cellCenter } from './board-geometry';
 import type { GameSession } from './session';
-import { lumiBaselines } from './lumi-atlas';
+import { lampHands, lumiBaselines } from './lumi-atlas';
 import emoteAtlas from './emote-atlas.json';
 import { frameFeedback } from './frame-feedback';
 import { stationFrame } from './station-animation';
@@ -26,13 +32,30 @@ export type WordTarget = {
   width: number;
   height: number;
 };
-const rows: Record<Direction, number> = { down: 0, left: 1, right: 2, up: 3 };
+export type SlotCaption = Position & {
+  width: number;
+  command: string;
+  meaning: string;
+};
+const rows = { down: 0, left: 1, right: 2, up: 3 } as const satisfies Record<
+  Direction,
+  number
+>;
+type WalkPose = 0 | 1 | 2 | 3;
+const gripFrameSize = 192;
+const gripRaiseDuration = 150;
+const gloveContact: Record<Direction, Position> = {
+  up: { x: 0.5, y: 0.09 },
+  down: { x: 0.5, y: 0.64 },
+  left: { x: 0.13, y: 0.5 },
+  right: { x: 0.86, y: 0.5 },
+};
 
 export function createGame(
   parent: HTMLElement,
   session: GameSession,
   onLoadState: (state: SceneLoadState) => void,
-  onWordTargets: (targets: WordTarget[]) => void = () => {},
+  onLayout: (words: WordTarget[], captions: SlotCaption[]) => void = () => {},
   getMouth: () => CatMouth = () => 'rest',
   active = true,
 ) {
@@ -165,6 +188,7 @@ export function createGame(
       }
       let field = boardGeometry(level);
       let framingTop = field.top;
+      const waymarkTop = 106;
       const world = (position: Position) => cellCenter(field, position);
       const texture = this.textures.get('lumi');
       const source = texture.getSourceImage();
@@ -185,13 +209,28 @@ export function createGame(
             Math.floor(((row + 1) * source.height) / 4) - y,
           );
         }
+      const gripTexture = this.textures.get('lumi-grab');
+      if (!gripTexture.has('0-0'))
+        for (const column of Object.values(rows))
+          for (const phase of [0, 1])
+            gripTexture.add(
+              `${column}-${phase}`,
+              0,
+              column * gripFrameSize,
+              phase * gripFrameSize,
+              gripFrameSize,
+              gripFrameSize,
+            );
       const backdrop = this.add
         .image(600, 400, 'forest')
         .setDisplaySize(1200, 800)
         .setDepth(0);
-      const scenery = addImage(600, 400, sceneryTexture(level))
+      const scenery = addImage(600, 400, sceneryTexture(level), '__BASE')
         .setDisplaySize(1200, 800)
         .setDepth(10);
+      const secondArrow = addImage(600, 400, 'lit-gate', '__BASE')
+        .setDepth(11)
+        .setVisible(false);
       for (const name of ['lumi-emotes', 'cat-emotes'] as const) {
         if (!this.textures.exists(name)) continue;
         const sheet = this.textures.get(name);
@@ -219,6 +258,7 @@ export function createGame(
         const portrait = width < 600 && height > width;
         const short = height <= 520 && !portrait;
         const talking = parent.dataset.conversation === 'true';
+        const showWaymark = !talking && framingTop === waymarkTop;
         const left = talking ? 12 : short ? 150 : 12;
         const right =
           talking && !portrait
@@ -262,11 +302,19 @@ export function createGame(
           Math.min(
             (width - left - right) / (talking ? 1200 : 1000),
             (height - top - bottom) /
-              (talking ? 800 : level.message ? 560 : 640),
+              (talking
+                ? 800
+                : showWaymark
+                  ? 800 - waymarkTop
+                  : level.message
+                    ? 560
+                    : 640),
           ),
         );
         const centerX = 600 + (right - left) / (2 * zoom);
-        const centerY = (talking ? 400 : 480) + (bottom - top) / (2 * zoom);
+        const centerY =
+          (talking ? 400 : showWaymark ? (800 + waymarkTop) / 2 : 480) +
+          (bottom - top) / (2 * zoom);
         // Seat the room lower instead of centering its cut-out above the forest.
         // Move the camera, so scenery, pieces and DOM listening targets agree.
         const floorBottom = (800 - centerY) * zoom + height / 2;
@@ -323,18 +371,36 @@ export function createGame(
         backdrop
           .setPosition(centerX, centerY)
           .setDisplaySize(bgWidth, bgWidth / 1.5);
-        onWordTargets(
-          session.getSnapshot().room.pieces.flatMap((piece) => {
+        const project = (cell: Position) => {
+          const point = world(cell);
+          return {
+            x: (point.x - centerX) * zoom + width / 2,
+            y: (point.y - centerY) * zoom + height / 2,
+          };
+        };
+        const { pieces, completed } = session.getSnapshot().room;
+        onLayout(
+          pieces.flatMap((piece) => {
             if (piece.kind !== 'word') return [];
-            const p = world(piece);
             return [
               {
                 id: piece.id,
                 word: piece.word,
-                x: (p.x - centerX) * zoom + width / 2,
-                y: (p.y - centerY) * zoom + height / 2,
+                ...project(piece),
                 width: field.width * zoom * 0.88,
                 height: field.height * zoom * 0.76,
+              },
+            ];
+          }),
+          level.slots.flatMap((slot) => {
+            if (completed || !slot.caption) return [];
+            const { x, y } = project(slot);
+            return [
+              {
+                ...slot.caption,
+                x,
+                y: y - (field.height * zoom) / 2,
+                width: field.width * zoom,
               },
             ];
           }),
@@ -345,6 +411,7 @@ export function createGame(
       const grid = this.add.graphics().setDepth(15);
       const frame = this.add.graphics().setDepth(16);
       const frameGlow = this.add.graphics().setDepth(18);
+      const gripGlow = this.add.graphics().setDepth(19);
       const frameLabel = this.add
         .text(0, 0, '', {
           fontFamily: 'system-ui',
@@ -379,7 +446,18 @@ export function createGame(
       beacon
         .fillStyle(0xffe2a1, 1)
         .fillCircle(beaconPosition.x, beaconPosition.y, 12);
-      const wallObjects: Phaser.GameObjects.Container[] = [];
+      const wallObjects: Phaser.GameObjects.GameObject[] = [];
+      const fenceBaseline = (cellY: number) => cellY + field.height * 0.42;
+      const placeFence = (
+        image: Phaser.GameObjects.Image,
+        x: number,
+        y: number,
+      ) =>
+        image
+          .setOrigin(0.5, 1)
+          .setPosition(x, fenceBaseline(y))
+          .setDisplaySize(field.width + 2, field.height * 1.21)
+          .setDepth(18);
       const rebuildBoard = () => {
         level = session.getSnapshot().room.definition;
         field = boardGeometry(level);
@@ -422,10 +500,18 @@ export function createGame(
               12,
             );
         }
-        for (const object of wallObjects) object.destroy(true);
+        for (const object of wallObjects) object.destroy();
         wallObjects.length = 0;
         for (const wall of level.walls) {
           const p = world(wall);
+          if (level.liveRoute) {
+            // A single fence screens the blocked cells behind each span.
+            if (wall.y === 1)
+              wallObjects.push(
+                placeFence(addImage(p.x, p.y, 'picket-fence'), p.x, p.y),
+              );
+            continue;
+          }
           wallObjects.push(
             this.add
               .container(p.x, p.y, [
@@ -446,10 +532,25 @@ export function createGame(
         }
       };
       rebuildBoard();
+      const routeGates = [0, 1].map(() =>
+        addImage(0, 0, 'picket-gate-closed').setVisible(false),
+      );
+      const routeLamp = addImage(0, 0, 'lamp')
+        .setOrigin(0.5, 0.09)
+        .setVisible(false);
+      const routeBox = addImage(0, 0, 'cargo-crate')
+        .setOrigin(0.5, 1)
+        .setDepth(17)
+        .setVisible(false);
+      const signalTarget = this.add.graphics().setDepth(19);
+      const millSignal = this.add.graphics().setDepth(11);
+      let signalAt: number | undefined;
       const pieceObjects = new Map<string, Phaser.GameObjects.Container>();
+      const wordBodies = new Map<string, Phaser.GameObjects.Rectangle>();
       const rebuildPieces = () => {
         for (const object of pieceObjects.values()) object.destroy(true);
         pieceObjects.clear();
+        wordBodies.clear();
         for (const piece of session.getSnapshot().room.pieces) {
           const body = this.add
             .rectangle(
@@ -465,6 +566,7 @@ export function createGame(
             body,
           ];
           if (piece.kind === 'word') {
+            wordBodies.set(piece.id, body);
             const label = this.add
               .text(0, -4, piece.word, {
                 fontFamily: 'system-ui',
@@ -626,6 +728,11 @@ export function createGame(
         .setDisplaySize(118, 118)
         .setDepth(34)
         .setVisible(false);
+      const gardenTikFeet = { x: 1020, y: 480 };
+      const tikShadow = this.add
+        .ellipse(gardenTikFeet.x, gardenTikFeet.y, 55, 15, 0x171d1b, 0.42)
+        .setDepth(14)
+        .setVisible(false);
       const marta = addImage(830, 418, 'marta-emotes', '0')
         .setOrigin(0.5, 0.97)
         .setDisplaySize(230, 230)
@@ -651,32 +758,119 @@ export function createGame(
         .setDepth(12)
         .setVisible(false);
       const propDetails = this.add.graphics().setDepth(35);
+      const propShadows = this.add.graphics().setDepth(13);
       let animation: Phaser.Tweens.Tween | undefined;
+      let heldWordId: string | undefined;
+      let walkPose: WalkPose = 0;
+      let wasCarryingLamp = false;
+      let grabbedAt = -gripRaiseDuration;
       let clock = 0,
         quietSince = 0,
         celebrateUntil = 0,
         thinkUntil = 0,
         glowSince = -10000;
       let previousFrame: ReturnType<typeof frameFeedback> = 'empty';
-      const setPose = (direction: Direction, pose: number) => {
+      const setPose = (direction: Direction, pose: WalkPose) => {
         const row = rows[direction];
+        walkPose = pose;
         actor
           .setTexture('lumi', `${row}-${pose}`)
+          .setCrop()
           .setOrigin(0.5, lumiBaselines[row]?.[pose] ?? 0.94)
           .setDisplaySize(152 * field.scale, 152 * field.scale);
+      };
+      const gripSize = () => Math.min(152 * field.scale, field.height * 0.96);
+      const setGripPose = (direction: Direction, phase: number) => {
+        const frame = `${rows[direction]}-${phase}`;
+        if (actor.texture.key === 'lumi-grab' && actor.frame.name === frame)
+          return;
+        const size = gripSize();
+        actor
+          .setTexture('lumi-grab', frame)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(size, size);
+        // The near tab hides Lumi's boots while the gloves overlap its edge.
+        if (direction === 'down') actor.setCrop(0, 0, gripFrameSize, 134);
+        else actor.setCrop();
+      };
+      const actorTarget = (state: PuzzleState): Position => {
+        const pos = world(state);
+        if (!heldWordId) return { x: pos.x, y: pos.y + 43 * field.scale };
+        const direction = state.facing;
+        const size = gripSize();
+        const edgeX = field.width * 0.53;
+        const edgeY = field.height - 50 * field.scale;
+        const contact = gloveContact[direction];
+        return {
+          x:
+            pos.x +
+            (direction === 'left'
+              ? -edgeX
+              : direction === 'right'
+                ? edgeX
+                : 0) +
+            (0.5 - contact.x) * size,
+          y:
+            pos.y +
+            (direction === 'up' ? -edgeY : direction === 'down' ? edgeY : 0) +
+            (0.5 - contact.y) * size,
+        };
+      };
+      const lampOnGround = (position: Position) => {
+        const { x, y } = world(position);
+        return { x, y: fenceBaseline(y) - routeLamp.displayHeight * 0.91 };
+      };
+      const placeActor = (
+        x: number,
+        y: number,
+        direction: Direction,
+        lift = 1,
+      ) => {
+        const front = heldWordId && direction === 'down';
+        const depth = front
+          ? y + 50 * field.scale + 0.14 * gripSize() + 6
+          : y + (heldWordId ? 43 * field.scale : 0);
+        actor.setPosition(x, y).setDepth(depth);
+        shadow
+          .setPosition(
+            x,
+            y +
+              (heldWordId ? (front ? 0 : 0.39 * gripSize()) : -5 * field.scale),
+          )
+          .setScale(field.scale);
+        const state = session.getSnapshot().room;
+        const pickup = state.definition.liveRoute?.pickup;
+        if (!pickup || !state.deliveredItem || state.completed) return;
+        const pose = walkPose;
+        // Keep both hands on the word. The lantern hangs off the belt during
+        // the grip and is back in Lumi's hand as soon as the word is released.
+        const [u, v] =
+          heldWordId || pose === 3
+            ? [direction === 'right' ? 0.32 : 0.7, 0.67]
+            : lampHands[rows[direction]][pose];
+        const handX = x + (u - actor.originX) * actor.displayWidth;
+        const handY = y + (v - actor.originY) * actor.displayHeight;
+        const ground = lampOnGround(pickup);
+        routeLamp
+          .setPosition(
+            Phaser.Math.Linear(ground.x, handX, lift),
+            Phaser.Math.Linear(ground.y, handY, lift),
+          )
+          .setDepth(depth + 1)
+          .setVisible(true);
       };
       const settle = () => {
         animation?.stop();
         animation = undefined;
         const state = session.getSnapshot().room;
-        const pos = world(state);
-        setPose(state.facing, 0);
-        actor
-          .setPosition(pos.x, pos.y + 43 * field.scale)
-          .setDepth(pos.y + 43 * field.scale);
-        shadow
-          .setPosition(pos.x, pos.y + 38 * field.scale)
-          .setScale(field.scale);
+        const pos = actorTarget(state);
+        if (heldWordId)
+          setGripPose(
+            state.facing,
+            clock - grabbedAt < gripRaiseDuration ? 0 : 1,
+          );
+        else setPose(state.facing, 0);
+        placeActor(pos.x, pos.y, state.facing);
         for (const piece of state.pieces) {
           const p = world(piece);
           pieceObjects
@@ -703,7 +897,11 @@ export function createGame(
 
         parent.dataset.martaVisible = String(marta.visible);
         backdrop.setTint(station ? 0x244250 : 0xffffff);
-        waitingRobot.setPosition(1000, station ? 365 : 260);
+        tikShadow.setVisible(Boolean(garden));
+        waitingRobot.setPosition(
+          garden ? gardenTikFeet.x : 1000,
+          garden ? gardenTikFeet.y : station ? 418 : 260,
+        );
         const descriptions =
           state.definition.message?.intent === 'describe-self' ||
           Boolean(state.definition.message?.subject) ||
@@ -748,24 +946,122 @@ export function createGame(
             snapshot.completedEpisodes.includes('chapter-02-01'));
         stationLight.setVisible(stationLit);
         stationFlame.setVisible(stationLit);
-        scenery
-          .setTexture(sceneryTexture(state.definition))
-          .setDisplaySize(1200, 800);
         cat.setVisible(!station);
         if (state.definition !== lastDefinition) {
           animation?.stop();
           animation = undefined;
           lastDefinition = state.definition;
           lastRevision = -1;
+          heldWordId = undefined;
+          signalAt = undefined;
           rebuildBoard();
           rebuildPieces();
         }
+        if (!state.completed) signalAt = undefined;
+        else if (
+          state.definition.openSceneryOnSuccess &&
+          state.feedback === 'success' &&
+          lastRevision >= 0 &&
+          signalAt === undefined
+        )
+          signalAt = clock;
+        const grabbedWord =
+          state.grab && state.grab !== 'choose' ? state.grab.wordId : undefined;
+        if (grabbedWord && grabbedWord !== heldWordId) grabbedAt = clock;
+        heldWordId = grabbedWord;
+        gripGlow.clear();
+        const targets = grabTargets(state);
+        for (const { position } of targets) {
+          const point = world(position);
+          const width = field.width - 8 * field.scale;
+          const height = field.height - 8 * field.scale;
+          const x = point.x - width / 2;
+          const y = point.y - height / 2;
+          gripGlow
+            .fillStyle(0xffd98c, 0.13)
+            .fillRoundedRect(x, y, width, height, 8)
+            .lineStyle(2.5 * field.scale, 0xffd98c, 0.86)
+            .strokeRoundedRect(x, y, width, height, 8);
+        }
+        for (const [id, body] of wordBodies)
+          body.setStrokeStyle(
+            id === heldWordId ? 6 : 4,
+            id === heldWordId ? 0xffd98c : 0xb7894a,
+          );
         grid.setVisible(snapshot.view.grid);
         parent.dataset.setting = garden ?? (station ? 'station' : 'workshop');
         parent.dataset.levelId = state.definition.id;
         parent.dataset.stage = String(state.stage);
         beacon.setVisible(snapshot.view.beacon);
         foreground.setVisible(snapshot.view.foreground && !station);
+        routeGates.forEach((gate) => gate.setVisible(false));
+        routeBox.setVisible(false);
+        signalTarget.clear();
+        const route = state.definition.liveRoute;
+        routeLamp.setVisible(Boolean(route?.pickup));
+        if (route) {
+          for (const [index, device] of route.devices.entries()) {
+            const { x, y } = world(device.position);
+            const open = deviceOpen(device, state.pieces);
+            if (device.passage) {
+              const gate = routeGates[index];
+              if (gate)
+                placeFence(gate, x, y)
+                  .setTexture(open ? 'picket-gate-open' : 'picket-gate-closed')
+                  .setVisible(true);
+            } else {
+              const height = field.height * (open ? 0.92 : 0.68);
+              routeBox
+                .setTexture(open ? 'signal-reflector' : 'cargo-crate')
+                .setPosition(x, fenceBaseline(y))
+                .setVisible(true);
+              routeBox.setDisplaySize(
+                (height * routeBox.width) / routeBox.height,
+                height,
+              );
+            }
+          }
+          if (
+            !state.completed &&
+            signalPathOpen(state.definition, state.pieces)
+          ) {
+            const { x, y } = world(route.exit);
+            const rimTop = routeBox.getTopCenter().y;
+            signalTarget
+              .lineStyle(3, 0xffe3a8)
+              .strokeRoundedRect(
+                x - field.width * 0.44,
+                y - field.height * 0.44,
+                field.width * 0.88,
+                field.height * 0.88,
+                7,
+              )
+              .fillStyle(0xffe3a8)
+              .fillTriangle(
+                x - 9,
+                rimTop - 15,
+                x + 9,
+                rimTop - 15,
+                x,
+                rimTop - 4,
+              );
+          }
+          if (route.pickup) {
+            const height = field.height * 0.54;
+            routeLamp.setDisplaySize(
+              (height * routeLamp.width) / routeLamp.height,
+              height,
+            );
+            if (!state.deliveredItem || state.completed) {
+              const { x, y } = lampOnGround(
+                state.completed ? route.exit : route.pickup,
+              );
+              routeLamp
+                .setPosition(x + (state.completed ? field.width * 0.23 : 0), y)
+                .setDepth(17);
+            }
+          }
+        }
         delivered.setVisible(state.episode === 'cat' && state.deliveredItem);
         supplyCards.forEach((card, i) =>
           card.setVisible(
@@ -780,7 +1076,7 @@ export function createGame(
         referenceMarker.setVisible(Boolean(indicated));
         referenceRing.setVisible(indicated?.display !== 'record');
         referenceLabel.setVisible(!station && indicated?.display !== 'record');
-        referenceArrow.setPosition(0, -31);
+        referenceArrow.setPosition(0, -31).setAngle(0);
         if (reference && indicated) {
           // Object captions sit below the props, clear of the DOM message header.
           referenceLabel.setY(station ? 78 : -76);
@@ -867,6 +1163,7 @@ export function createGame(
         );
         childSprites.length = 0;
         propDetails.clear();
+        propShadows.clear();
         parent.dataset.recordIllustrations = '';
         contextSprites.forEach((sprite) =>
           sprite.setVisible(false).setOrigin(0.5).setAngle(0).clearTint(),
@@ -875,6 +1172,8 @@ export function createGame(
           card.setVisible(false).setFillStyle(0xe7d19e, 1),
         );
         contextCaptions.forEach((caption) => caption.setVisible(false));
+        referenceRing.setSize(92, 42);
+        referenceMarker.setDepth(35);
         if (authored && reference) {
           [
             ...keySupplies,
@@ -899,7 +1198,53 @@ export function createGame(
           reference.objects.forEach((object, index) => {
             const sprite = contextSprites[index * 2];
             if (!sprite) return;
-            const pos = objectPosition(index, object.location);
+            if (object.noun === 'waymark') {
+              // Point to the two arrows already painted on the garden sign.
+              if (object.id === reference.indicatedId) {
+                referenceMarker.setPosition(619, 191);
+                referenceRing.setVisible(false);
+                referenceArrow.setPosition(0, 0).setAngle(90);
+              }
+              return;
+            }
+            if (object.id === 'near-boxes' || object.id === 'far-boxes') {
+              const far = object.id === 'far-boxes';
+              const carried = object.location === 'selected';
+              const floor = far
+                ? { x: 753, y: 418, size: 62 }
+                : carried
+                  ? { x: 960, y: 552, size: 76 }
+                  : { x: 803, y: 670, size: 76 };
+              const { x, y, size } = floor;
+              for (const side of [-1, 1]) {
+                const crate = contextSprites[index * 2 + (side + 1) / 2]!;
+                const center = x + (side * size) / 2;
+                const base = y - side * 3;
+                propShadows
+                  .fillStyle(0x171d1b, 0.4)
+                  .fillEllipse(center, base, size * 0.86, size * 0.2);
+                crate
+                  .setTexture('cargo-crate')
+                  // The painted base ends above the transparent frame edge.
+                  .setOrigin(0.5, 0.87)
+                  .setPosition(center, base)
+                  .setDisplaySize(size, size)
+                  .setDepth(14)
+                  .setVisible(true);
+                if (far) crate.setTint(0xb9af8e);
+              }
+              if (object.id === reference.indicatedId) {
+                referenceRing.setSize(size * 2, size * 0.76);
+                referenceMarker.setPosition(x, y - size * 0.48).setDepth(17);
+              }
+              return;
+            }
+            const onTerrace =
+              garden === 'terrace' &&
+              (object.noun === 'box' || object.noun === 'wheel');
+            const pos = onTerrace
+              ? { x: 846 + index * 75, y: 424 - index * 6 }
+              : objectPosition(index, object.location);
             if (object.display === 'record') {
               const exchange = state.definition.message?.exchange;
               const baggage =
@@ -915,6 +1260,7 @@ export function createGame(
                 image
                   .setTexture(picture.texture, picture.frame)
                   .setOrigin(0.5, 1)
+                  .setDepth(34)
                   .setPosition(
                     pos.x +
                       (pictures.length === 2 ? (item === 0 ? -43 : 43) : 0),
@@ -975,20 +1321,33 @@ export function createGame(
                 ? 118
                 : object.noun === 'umbrella'
                   ? 104
-                  : texture === 'book'
-                    ? 86
-                    : 74;
+                  : object.id === 'wheel-key'
+                    ? 98
+                    : texture === 'book'
+                      ? 86
+                      : 74;
+            const imageTexture = this.textures.get(texture).get();
+            const ratio = ['wheel', 'map', 'lamp', 'note'].includes(texture)
+              ? imageTexture.width / imageTexture.height
+              : 1;
+            const pairOffset = station ? 36 : 18;
+            const spriteWidth = size * Math.min(ratio, 1);
+            const spriteHeight = size / Math.max(ratio, 1);
+            const originY = onTerrace
+              ? object.noun === 'box'
+                ? 0.87
+                : 0.98
+              : 0.5;
             sprite
               .setTexture(texture)
-              .setDisplaySize(size, size)
-              .setPosition(
-                pos.x - (object.count === 2 ? (station ? 36 : 18) : 0),
-                pos.y,
-              )
+              .setOrigin(0.5, originY)
+              .setDisplaySize(spriteWidth, spriteHeight)
+              .setPosition(pos.x - (object.count === 2 ? pairOffset : 0), pos.y)
               .setAngle(texture === 'brass-key' ? -40 : 0)
+              .setDepth(34)
               .setVisible(true);
-            if (object.id === 'old-tags' || object.id === 'far-boxes')
-              sprite.setTint(0xb9af8e);
+            if (object.id === 'old-tags') sprite.setTint(0xb9af8e);
+            if (object.id === 'new-map') sprite.setTint(0xe4eef1);
             if (object.detail === 'drops' || object.detail === 'wet-wheel') {
               propDetails.fillStyle(0xb9e3ee, 0.95);
               for (const [dx, dy] of [
@@ -996,15 +1355,29 @@ export function createGame(
                 [16, 31],
                 [27, 13],
               ] as const)
-                propDetails.fillEllipse(pos.x + dx, pos.y + dy, 5, 10);
+                propDetails.fillEllipse(
+                  pos.x + dx,
+                  pos.y + (0.5 - originY) * spriteHeight + dy,
+                  5,
+                  10,
+                );
             }
             if (object.detail === 'wheel' || object.detail === 'wet-wheel') {
-              const x = pos.x + 3;
-              const y = pos.y + 12;
-              propDetails.fillStyle(0x3e3021, 0.95).fillCircle(x, y, 9);
-              propDetails.lineStyle(1.5, 0xffdf9a).strokeCircle(x, y, 7);
-              propDetails.lineBetween(x - 6, y, x + 6, y);
-              propDetails.lineBetween(x, y - 6, x, y + 6);
+              // The stamp sits on the brass at the neck of the key's bow.
+              const stamp = Phaser.Math.Rotate(
+                { x: -0.072 * size, y: -0.164 * size },
+                sprite.rotation,
+              );
+              const x = sprite.x + stamp.x;
+              const y = sprite.y + stamp.y;
+              propDetails
+                .lineStyle(1.25, 0xd4a454)
+                .strokeCircle(x + 0.8, y + 0.8, 5);
+              propDetails.lineStyle(1.65, 0x553417).strokeCircle(x, y, 5);
+              propDetails.lineBetween(x - 4, y, x + 4, y);
+              propDetails.lineBetween(x, y - 4, x, y + 4);
+              if (object.id === reference.indicatedId)
+                referenceRing.setSize(118, 48);
             }
             if (object.detail === 'knot')
               propDetails
@@ -1020,18 +1393,41 @@ export function createGame(
                   pos.y + 11,
                 );
             }
+            const second = contextSprites[index * 2 + 1]!;
             if (object.count === 2)
-              contextSprites[index * 2 + 1]!.setTexture(texture)
+              second
+                .setTexture(texture)
+                .setOrigin(0.5, originY)
                 .setDisplaySize(size, size)
-                .setPosition(pos.x + (station ? 36 : 18), pos.y - 5)
+                .setPosition(pos.x + pairOffset, pos.y - 5)
                 .setAngle(0)
+                .setDepth(34)
                 .setVisible(true);
-            if (object.id === reference.indicatedId)
-              referenceMarker.setPosition(pos.x, pos.y);
+            if (onTerrace)
+              for (const prop of object.count === 2
+                ? [sprite, second]
+                : [sprite])
+                propShadows
+                  .fillStyle(0x171d1b, 0.44)
+                  .fillEllipse(prop.x, prop.y, prop.displayWidth * 0.77, 12);
+            if (object.id === reference.indicatedId) {
+              if (onTerrace && object.count === 2)
+                referenceRing.setSize(size + pairOffset * 2, 42);
+              referenceMarker.setPosition(
+                pos.x,
+                pos.y + (0.5 - originY) * spriteHeight,
+              );
+            }
           });
         }
         if (state.revision !== lastRevision) {
           const initial = lastRevision < 0;
+          const pickedUpLamp =
+            !initial &&
+            Boolean(route?.pickup) &&
+            state.deliveredItem &&
+            !wasCarryingLamp;
+          wasCarryingLamp = Boolean(route?.pickup && state.deliveredItem);
           quietSince = clock;
           if (!initial && state.feedback === 'success')
             celebrateUntil = clock + 1400;
@@ -1054,16 +1450,23 @@ export function createGame(
           lastRevision = state.revision;
           animation?.stop();
           animation = undefined;
-          const target = world(state);
+          const target = actorTarget(state);
+          const carrying = state.feedback === 'carry';
           const moving =
             !initial &&
             !motion.matches &&
             snapshot.view.animations &&
             !snapshot.view.reducedMotion &&
             !snapshot.paused &&
-            (state.feedback === 'move' || state.feedback === 'push');
+            (state.feedback === 'move' ||
+              state.feedback === 'push' ||
+              carrying);
           if (moving) {
+            if (carrying) setGripPose(state.facing, 1);
             const start = { x: actor.x, y: actor.y };
+            const lampLift = (t: number) =>
+              pickedUpLamp ? Phaser.Math.Clamp((t - 0.45) / 0.55, 0, 1) : 1;
+            placeActor(start.x, start.y, state.facing, lampLift(0));
             const pieces = state.pieces.map((piece) => {
               const object = pieceObjects.get(piece.id)!;
               return {
@@ -1080,24 +1483,25 @@ export function createGame(
               ease: 'Sine.easeInOut',
               onUpdate: () => {
                 const t = progress.value;
-                const pose =
-                  state.feedback === 'push'
-                    ? t < 0.9
-                      ? 3
-                      : 0
-                    : t < 0.45
-                      ? 1
-                      : t < 0.9
-                        ? 2
-                        : 0;
-                setPose(state.facing, pose);
-                actor
-                  .setPosition(
-                    Phaser.Math.Linear(start.x, target.x, t),
-                    Phaser.Math.Linear(start.y, target.y + 43 * field.scale, t),
-                  )
-                  .setDepth(actor.y);
-                shadow.setPosition(actor.x, actor.y - 5 * field.scale);
+                if (!carrying) {
+                  const pose =
+                    state.feedback === 'push'
+                      ? t < 0.9
+                        ? 3
+                        : 0
+                      : t < 0.45
+                        ? 1
+                        : t < 0.9
+                          ? 2
+                          : 0;
+                  setPose(state.facing, pose);
+                }
+                placeActor(
+                  Phaser.Math.Linear(start.x, target.x, t),
+                  Phaser.Math.Linear(start.y, target.y, t),
+                  state.facing,
+                  lampLift(t),
+                );
                 for (const p of pieces)
                   p.object
                     .setPosition(
@@ -1114,6 +1518,7 @@ export function createGame(
           celebrateUntil = 0;
           thinkUntil = 0;
           quietSince = clock;
+          grabbedAt = clock - gripRaiseDuration;
           settle();
           // Synchronize immediately: ScenePlugin queues pause/resume until the
           // next frame, which can invert rapid React overlay transitions.
@@ -1121,26 +1526,58 @@ export function createGame(
         } else if (this.sys.isPaused()) this.sys.resume();
         present(0, 0);
         // Some lessons identify a specific object above the grid.
-        framingTop = reference
-          ? Math.min(
-              field.top,
-              ...referenceArt
-                .filter((object) => object.visible)
-                .map((object) => object.getBounds().top),
-            )
-          : field.top;
+        framingTop =
+          indicated?.noun === 'waymark'
+            ? waymarkTop
+            : reference
+              ? Math.min(
+                  field.top,
+                  ...referenceArt
+                    .filter((object) => object.visible)
+                    .map((object) => object.getBounds().top),
+                )
+              : field.top;
         layout();
       };
       const present = (_time: number, delta: number) => {
         if (!canRender()) return;
         const snapshot = session.getSnapshot(),
           state = snapshot.room;
-        const animated =
-          !snapshot.sceneSuspended &&
+        const motionEnabled =
           snapshot.view.animations &&
           !snapshot.view.reducedMotion &&
           !motion.matches;
+        const animated = motionEnabled && !snapshot.sceneSuspended;
         if (animated) clock += Math.min(delta, 100);
+        const signalElapsed =
+          motionEnabled && signalAt !== undefined ? clock - signalAt : Infinity;
+        const sceneryKey = sceneryTexture(
+          state.definition,
+          state.completed && signalElapsed >= 1050,
+        );
+        if (scenery.texture.key !== sceneryKey)
+          scenery.setTexture(sceneryKey, '__BASE').setDisplaySize(1200, 800);
+        if (parent.dataset.scenery !== sceneryKey)
+          parent.dataset.scenery = sceneryKey;
+        const showSecondArrow =
+          state.episode === 'chapter-03-15' && sceneryKey === 'east-gate';
+        if (showSecondArrow && !secondArrow.visible)
+          secondArrow
+            .setTexture('lit-gate', '__BASE')
+            .setDisplaySize(1200, 800)
+            .setCrop(492, 184, 125, 43);
+        secondArrow.setVisible(showSecondArrow);
+        millSignal.clear();
+        const pulse = [200, 700].reduce(
+          (light, peak) =>
+            Math.max(light, 1 - Math.abs(signalElapsed - peak) / 140),
+          0,
+        );
+        if (pulse > 0) {
+          millSignal.fillStyle(0xf6b854, 0.18 * pulse).fillCircle(670, 217, 19);
+          millSignal.fillStyle(0xffd983, 0.5 * pulse).fillCircle(670, 217, 9);
+          millSignal.fillStyle(0xfff3c7, pulse).fillCircle(670, 217, 4);
+        }
         for (const { sprite, name, height } of childSprites) {
           const index = childFrame(name, clock, animated);
           const frame = childAtlas[name][index]!;
@@ -1175,7 +1612,6 @@ export function createGame(
           waitingRobot
             .setTexture('tik-emotes', String(tikFrame))
             .setOrigin(0.5, 0.945)
-            .setPosition(1000, 418)
             .setDisplaySize(118, 118 + breath * 0.8);
           parent.dataset.martaFrame = String(martaFrame);
           parent.dataset.tikFrame = String(tikFrame);
@@ -1202,26 +1638,35 @@ export function createGame(
           frameLabel
             .setText(
               status === 'success'
-                ? state.definition.message
-                  ? state.definition.message.exchange
-                    ? state.definition.message.exchange.act === 'question'
-                      ? '✓ Ответ получен'
-                      : '✓ Сообщение записано'
-                    : state.definition.message.intent === 'label-group'
-                      ? '✓ Запись подписана'
-                      : state.definition.message.intent === 'describe-object'
-                        ? '✓ Описание записано'
-                        : state.definition.message.subject
-                          ? '✓ Сообщение записано'
-                          : state.definition.message.intent.endsWith(
-                                '-recipient',
-                              )
-                            ? '✓ Обращение записано'
-                            : state.definition.message.intent ===
-                                'describe-self'
-                              ? '✓ Описание записано'
-                              : '✓ Имя записано'
-                  : '✓ Просьба выполнена'
+                ? state.definition.liveRoute
+                  ? state.definition.liveRoute.kind === 'waymark'
+                    ? '✓ Фонарь доставлен'
+                    : '✓ Сигнал отправлен'
+                  : state.definition.message
+                    ? state.definition.message.exchange
+                      ? state.definition.message.exchange.act === 'question'
+                        ? '✓ Ответ получен'
+                        : '✓ Сообщение записано'
+                      : state.definition.message.intent === 'label-group'
+                        ? '✓ Запись подписана'
+                        : state.definition.message.intent === 'describe-object'
+                          ? '✓ Описание записано'
+                          : state.definition.message.subject
+                            ? '✓ Сообщение записано'
+                            : state.definition.message.intent.endsWith(
+                                  '-recipient',
+                                )
+                              ? '✓ Обращение записано'
+                              : state.definition.message.intent ===
+                                  'describe-self'
+                                ? '✓ Описание записано'
+                                : state.definition.message.intent ===
+                                    'label-context'
+                                  ? state.definition.message.question
+                                    ? '✓ Ответ получен'
+                                    : '✓ Сообщение передано'
+                                  : '✓ Имя записано'
+                    : '✓ Просьба выполнена'
                 : 'Фраза собрана · проверь смысл',
             )
             .setPosition((first.x + last.x) / 2, first.y - field.height / 2 - 8)
@@ -1246,7 +1691,18 @@ export function createGame(
               );
           }
         }
-        if (animated && !animation) {
+        if (heldWordId) {
+          const raising =
+            animated && !animation && clock - grabbedAt < gripRaiseDuration;
+          setGripPose(state.facing, raising ? 0 : 1);
+          parent.dataset.lumiMood = raising ? 'grab-raise' : 'grab';
+        } else if (
+          state.definition.liveRoute?.pickup &&
+          state.deliveredItem &&
+          !state.completed
+        ) {
+          parent.dataset.lumiMood = 'lantern';
+        } else if (animated && !animation) {
           let index: number | null = null;
           let mood = 'rest';
           if (clock < celebrateUntil) {

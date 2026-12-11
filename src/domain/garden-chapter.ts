@@ -4,6 +4,8 @@ import type {
   ReferenceObject,
 } from './levels';
 import { stationPeople, type ParticipantId } from './station-chapter';
+import { alleyLessons, terraceLessons, gateLessons } from './garden-lessons';
+import { gardenLiveBoard } from './garden-live';
 
 export const gardenEpisodes = {
   'chapter-03-01': {
@@ -46,18 +48,109 @@ export const gardenEpisodes = {
     quest: 'Подпиши вещи от разных участников разговора.',
     reward: 'Ключ у Тика',
   },
+  'chapter-03-06': {
+    id: 'chapter-03-06',
+    title: 'Пока подержи',
+    noun: 'bag',
+    article: '',
+    quest: 'Подпиши сумки по их владельцам.',
+    reward: 'Первый фонарь на аллее',
+  },
+  'chapter-03-07': {
+    id: 'chapter-03-07',
+    title: 'Общий ящик',
+    noun: 'box',
+    article: '',
+    quest: 'Отличи общий ящик от одолженного.',
+    reward: 'Общий ящик у указателя',
+  },
+  'chapter-03-08': {
+    id: 'chapter-03-08',
+    title: 'Книга Ивы',
+    noun: 'book',
+    article: '',
+    quest: 'Подпиши книги именами их владельцев.',
+    reward: 'Книга вернулась к Иве',
+  },
+  'chapter-03-09': {
+    id: 'chapter-03-09',
+    title: 'Кому отдать зонт',
+    noun: 'umbrella',
+    article: '',
+    quest: 'Узнай, чей зонт, и пройди сигнальную развилку.',
+    reward: 'Выход к ручью',
+  },
+  'chapter-03-10': {
+    id: 'chapter-03-10',
+    title: 'Чья книга осталась у перил?',
+    noun: 'book',
+    article: '',
+    quest: 'Сообщи, чьи книги и общий ящик.',
+    reward: 'Книга Ивы у Люми',
+  },
+  'chapter-03-11': {
+    id: 'chapter-03-11',
+    title: 'Два колеса',
+    noun: 'wheel',
+    article: '',
+    quest: 'Подпиши колесо, опиши его состояние и сравни клейма.',
+    reward: 'Метка мастерской',
+  },
+  'chapter-03-12': {
+    id: 'chapter-03-12',
+    title: 'Книга у меня',
+    noun: 'book',
+    article: '',
+    quest: 'Сообщи, у кого книга и ящики.',
+    reward: 'Примета пропавшего ключа',
+  },
+  'chapter-03-13': {
+    id: 'chapter-03-13',
+    title: 'Ключ в кармане',
+    noun: 'key',
+    article: '',
+    quest: 'Сообщи, у кого ключ и книга, и верни ключ Иве.',
+    reward: 'Ключ от шкафа',
+  },
+  'chapter-03-14': {
+    id: 'chapter-03-14',
+    title: 'Шкаф под указателем',
+    noun: 'map',
+    article: '',
+    quest: 'Укажи на старую схему обхода.',
+    reward: 'Вторая стрелка',
+  },
+  'chapter-03-15': {
+    id: 'chapter-03-15',
+    title: 'Ответ с того берега',
+    noun: 'lamp',
+    article: '',
+    quest: 'Подготовь сигнал мельнику и открой обходную тропу.',
+    reward: 'Две вспышки с мельницы',
+  },
+  'chapter-03-16': {
+    id: 'chapter-03-16',
+    title: 'Передай ответ',
+    noun: 'note',
+    article: '',
+    quest: 'Возьми записку Ивы для мельника.',
+    reward: 'Огни на тропе к мельнице',
+  },
 } as const;
 
 type GardenId = keyof typeof gardenEpisodes;
 type Line = readonly [DialogueSpeaker, string];
-type Part = {
+export type GardenPart = {
   suffix: string;
   title: string;
   answer: string;
+  alternatives?: readonly string[];
   wrong?: Readonly<Record<string, string>>;
   mistakes?: LevelDefinition['mistakes'];
   speaker: ParticipantId;
   recipient: ParticipantId;
+  audience?: string;
+  question?: boolean;
   objects: readonly ReferenceObject[];
   focus?: string;
   quest: string;
@@ -67,15 +160,28 @@ type Part = {
   result?: string;
   outcome?: LevelDefinition['referenceOutcome'];
   guided?: boolean;
+  hint?: string;
+  carryReference?: boolean;
+  live?: 'waymark' | 'shared-open';
 };
 
-function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
+function gardenEpisode(
+  id: GardenId,
+  parts: readonly GardenPart[],
+): LevelDefinition {
   function build(index: number): LevelDefinition {
     const part = parts[index]!;
     const answer = part.answer.split(' ');
     const wrong = Object.entries(part.wrong ?? {});
+    const alternatives = part.alternatives ?? [];
     const distractors = [
-      ...new Set(wrong.flatMap(([phrase]) => phrase.split(' '))),
+      ...new Set([
+        ...wrong.flatMap(([phrase]) => phrase.split(' ')),
+        ...alternatives.flatMap((phrase) => phrase.split(' ')),
+        ...(id > 'chapter-03-05' ? (part.mistakes ?? []) : []).flatMap(
+          ({ words }) => words,
+        ),
+      ]),
     ].filter((word) => !answer.includes(word));
     const columns = answer.length > 2 ? 9 : 7;
     const left = Math.floor((columns - answer.length) / 2);
@@ -84,12 +190,23 @@ function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
       { x: 1, y: 3 },
       { x: columns - 2, y: 4 },
       { x: 2, y: 4 },
+      { x: 4, y: 3 },
     ];
     const success = part.success;
     return {
       id: index === 0 ? id : `${id}-${part.suffix}`,
       revision: 1,
-      setting: id === 'chapter-03-05' ? 'alley' : 'greenhouse',
+      setting:
+        id < 'chapter-03-05'
+          ? 'greenhouse'
+          : id < 'chapter-03-10'
+            ? 'alley'
+            : id < 'chapter-03-14'
+              ? 'terrace'
+              : id < 'chapter-03-16'
+                ? 'east-gate'
+                : 'lit-gate',
+      carryReference: part.carryReference,
       referenceOutcome: part.outcome,
       continuation: index + 1 < parts.length ? build(index + 1) : undefined,
       columns,
@@ -104,7 +221,10 @@ function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
         kind: 'word',
         word,
         ...(i >= answer.length
-          ? { x: 3 + (i - answer.length) * 2, y: 4 }
+          ? {
+              x: 3 + ((i - answer.length) % 2) * 2,
+              y: 4 - 2 * Math.floor((i - answer.length) / 2),
+            }
           : part.guided
             ? { x: left + i, y: i === answer.length - 1 ? 2 : 1 }
             : positions[(i + (index % answer.length)) % answer.length]!),
@@ -114,6 +234,8 @@ function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
         recipient: part.recipient,
         intent: 'label-context',
         people: stationPeople,
+        audienceLabel: part.audience,
+        question: part.question,
       },
       reference: {
         objects: part.objects,
@@ -122,12 +244,20 @@ function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
       },
       answers: [
         { words: answer, goal: true, effect: { type: 'record-message' } },
+        ...alternatives.map((phrase) => ({
+          words: phrase.split(' '),
+          goal: true,
+          effect: { type: 'record-message' as const },
+        })),
         ...wrong.map(([phrase, feedback]) => ({
           words: phrase.split(' '),
           goal: false,
           feedback,
         })),
       ],
+      allowShorterAnswers: alternatives.some(
+        (phrase) => phrase.split(' ').length < answer.length,
+      ),
       mistakes: part.mistakes ?? [],
       presentation: {
         title: part.title,
@@ -140,10 +270,11 @@ function gardenEpisode(id: GardenId, parts: readonly Part[]): LevelDefinition {
           success: success.map(([speaker]) => speaker),
         },
         rule: part.rule,
-        hint: `Собери ${part.answer} и передай сообщение.`,
+        hint: part.hint ?? `Собери ${part.answer} и передай сообщение.`,
         result: part.result,
         destination: 'register',
       },
+      ...(part.live ? gardenLiveBoard(part.live) : {}),
     };
   }
   return build(0);
@@ -187,7 +318,12 @@ const nearBoxes = item(
   'Рядом с Люми · два сухих ящика',
   2,
 );
-const farBoxes = item('far-boxes', 'box', 'Дальняя полка · два сырых ящика', 2);
+const farBoxes = item(
+  'far-boxes',
+  'box',
+  'У дальней стены · два сырых ящика',
+  2,
+);
 const tikBag = item(
   'tik-bag',
   'bag',
@@ -274,7 +410,7 @@ export const gardenLevels = {
       success: [
         [
           'tik',
-          'Точно, сначала вытру. Смотри, на головке выбито колесо. Отложу его в лоток для мельницы.',
+          'Вот, вытер. Смотри, на ушке ключа выбито колесо. Отложу ключ в лоток для мельницы.',
         ],
         ['lumi', 'Колесо хорошо видно. Запомню.'],
       ],
@@ -311,7 +447,7 @@ export const gardenLevels = {
       task: [
         [
           'iva',
-          'Нужна одна старая бирка. Любая из этой стопки. На обороте ещё можно писать.',
+          'Дай мне любую старую бирку из этой стопки. На чистой стороне напишу, что в лотке.',
         ],
         [
           'tik',
@@ -478,7 +614,7 @@ export const gardenLevels = {
         ],
         [
           'sana',
-          'У каждой полки по два ящика. These указывает на несколько предметов рядом, those — дальше. Для ближних скажу: These are boxes. В группе несколько ящиков, поэтому are.',
+          'Два ящика рядом, ещё два у дальней стены. These указывает на несколько предметов рядом, those — дальше. Для ближних скажу: These are boxes. В группе несколько ящиков, поэтому are.',
         ],
       ],
       success: [
@@ -487,20 +623,20 @@ export const gardenLevels = {
     },
     {
       suffix: 'far',
-      title: 'Дальняя полка',
+      title: 'Дальние ящики',
       answer: 'those are boxes',
       speaker: 'lumi',
       recipient: 'lev',
       objects: [nearBoxes, farBoxes],
       focus: 'far-boxes',
       quest:
-        'Скажи Льву, что на дальней полке стоят ящики. Собери полное предложение.',
+        'Скажи Льву, что у дальней стены стоят ящики. Собери полное предложение.',
       rule: groupsRule,
       wrong: {
         'these are boxes':
-          'С these речь шла бы о ближней группе. Сейчас указываем на дальнюю полку.',
+          'С these речь шла бы о ближней группе. Сейчас указываем на ящики у дальней стены.',
       },
-      task: [['lumi', 'Лев, смотри на дальнюю полку. Назову, что там стоит.']],
+      task: [['lumi', 'Лев, смотри на дальнюю стену. Назову, что там стоит.']],
       success: [['lev', 'Вижу. Дальние пусть сохнут. Можем забрать ближние.']],
     },
     {
@@ -624,24 +760,82 @@ export const gardenLevels = {
       },
     },
   ]),
+  'chapter-03-06': gardenEpisode(
+    'chapter-03-06',
+    alleyLessons['chapter-03-06'],
+  ),
+  'chapter-03-07': gardenEpisode(
+    'chapter-03-07',
+    alleyLessons['chapter-03-07'],
+  ),
+  'chapter-03-08': gardenEpisode(
+    'chapter-03-08',
+    alleyLessons['chapter-03-08'],
+  ),
+  'chapter-03-09': gardenEpisode(
+    'chapter-03-09',
+    alleyLessons['chapter-03-09'],
+  ),
+  'chapter-03-10': gardenEpisode(
+    'chapter-03-10',
+    terraceLessons['chapter-03-10'],
+  ),
+  'chapter-03-11': gardenEpisode(
+    'chapter-03-11',
+    terraceLessons['chapter-03-11'],
+  ),
+  'chapter-03-12': gardenEpisode(
+    'chapter-03-12',
+    terraceLessons['chapter-03-12'],
+  ),
+  'chapter-03-13': gardenEpisode(
+    'chapter-03-13',
+    terraceLessons['chapter-03-13'],
+  ),
+  'chapter-03-14': gardenEpisode('chapter-03-14', gateLessons['chapter-03-14']),
+  'chapter-03-15': gardenEpisode('chapter-03-15', gateLessons['chapter-03-15']),
+  'chapter-03-16': gardenEpisode('chapter-03-16', gateLessons['chapter-03-16']),
 } as const;
+
+function gardenCheck<const Key extends string>(
+  key: Key,
+  title: string,
+  correctLabel: string,
+  correctFeedback: string,
+  otherLabel: string,
+  otherFeedback: string,
+) {
+  const correct = `garden-${key}-correct` as const;
+  return {
+    title,
+    correct,
+    choices: [
+      { id: correct, label: correctLabel, feedback: correctFeedback },
+      {
+        id: `garden-${key}-other` as const,
+        label: otherLabel,
+        feedback: otherFeedback,
+      },
+    ],
+  };
+}
 
 export const gardenReflections = {
   'chapter-03-01': {
-    title: 'Откуда мы знаем, что ключ мокрый?',
+    title: 'Тик вытер ключ. Какое слово теперь подходит?',
+    // Keep stored answer ids so existing garden checkpoints still restore.
     correct: 'garden-state',
     choices: [
       {
         id: 'garden-state',
-        label: 'На ключе видны капли',
-        feedback:
-          'Верно. Wet описывает то, что видно на подносе. Тик вытер ключ уже после сообщения.',
+        label: 'dry',
+        feedback: 'Dry — сухой. Теперь подходит фраза The key is dry.',
       },
       {
         id: 'garden-state-dry',
-        label: 'Ключ уже вытерли',
+        label: 'wet',
         feedback:
-          'Тик вытер ключ после сообщения. В момент ответа на ключе ещё были капли.',
+          'Wet — мокрый. Так Люми описал ключ, пока на нём были капли. Тик уже вытер ключ.',
       },
     ],
   },
@@ -717,4 +911,92 @@ export const gardenReflections = {
       },
     ],
   },
+  'chapter-03-06': gardenCheck(
+    'holder',
+    'Почему можно подписать сумку her bag, пока её держит Лев?',
+    'Сумка принадлежит Сане',
+    'Да. Сана попросила подержать её вещь, поэтому владелица всё та же.',
+    'Лев теперь владелец, потому что держит сумку',
+    'Лев только помогает Сане. Подпись о принадлежности указывает на неё.',
+  ),
+  'chapter-03-07': gardenCheck(
+    'group-owner',
+    'Почему Сана говорит our box, а Люми — their box?',
+    'Сана входит в группу владельцев, Люми говорит о них со стороны',
+    'Верно. Оба говорят об одном и том же общем ящике.',
+    'Our подходит к одному ящику, their — только к нескольким',
+    'Our и their различаются по роли говорящего. В обоих примерах ящик один.',
+  ),
+  'chapter-03-08': gardenCheck(
+    'apostrophe',
+    'В какой фразе ’s показывает, кому принадлежит вещь?',
+    'Iva’s book',
+    'Да, это книга Ивы. В Iva’s ready те же знаки сокращают is.',
+    'Iva’s ready',
+    'В этой фразе Iva’s сокращает Iva is: Ива готова.',
+  ),
+  'chapter-03-09': gardenCheck(
+    'whose',
+    'Какое слово использовал Люми, чтобы уточнить, кому принадлежит зонт?',
+    'Whose',
+    'Да. Whose umbrella is this? — Чей это зонт?',
+    'What',
+    'What спрашивает, что это за зонт. Для вопроса о владельце подходит whose.',
+  ),
+  'chapter-03-10': gardenCheck(
+    'standalone',
+    'Люми говорит о своей сумке. Что может стоять в конце This bag is …?',
+    'mine',
+    'Да. My bag — моя сумка. This bag is mine — эта сумка моя.',
+    'my',
+    'После my нужно название вещи. В конце этой фразы подходит самостоятельное mine.',
+  ),
+  'chapter-03-11': gardenCheck(
+    'its',
+    'Где it’s можно заменить на it is?',
+    'It’s wet.',
+    'Да. It is wet — «Оно мокрое».',
+    'its wheel',
+    'Its wheel — «её колесо». Здесь its стоит перед wheel и обозначает принадлежность.',
+  ),
+  'chapter-03-12': gardenCheck(
+    'have',
+    'Что сообщает Люми фразой I have your book, обращаясь к Иве?',
+    'Книга Ивы сейчас у Люми',
+    'Да. Have говорит о наличии, your указывает на Иву как владелицу.',
+    'Книга принадлежит Люми',
+    'Начало I have сообщает, у кого книга. Your book говорит, что она принадлежит Иве.',
+  ),
+  'chapter-03-13': gardenCheck(
+    'has',
+    'Что подходит, если Люми заменит имя Тика словом he?',
+    'He has your key.',
+    'Да. С одним именем и с he используют has.',
+    'He have your key.',
+    'С he нужна форма has. Have подходит к I, you, we, they.',
+  ),
+  'chapter-03-14': gardenCheck(
+    'map',
+    'Когда просьбы that map и the old map ведут к одной схеме?',
+    'Когда старая схема однозначно выделяется и находится дальше',
+    'Да. В этой сцене оба признака указывают на ту же схему обхода.',
+    'Когда that означает «старый»',
+    'That указывает на предмет дальше от говорящего. Возраст передаёт old.',
+  ),
+  'chapter-03-15': gardenCheck(
+    'open',
+    'Что произошло, когда табличка Open оказалась в общем пазу?',
+    'Открылись служебная калитка и ящик с отражателем',
+    'Обе команды получили глагол Open. Люми смог подойти к отражателю и послать свет.',
+    'Открылась только восточная калитка',
+    'Восточную калитку открыла Ива после ответа мельника. Общая табличка открыла калитку к лампе и ящик.',
+  ),
+  'chapter-03-16': gardenCheck(
+    'note',
+    'Что изменилось, когда вместо Люми о записке заговорила Ива?',
+    'Изменились слова I и your. Владелица и держатель те же',
+    'Верно. Люми сказал I have your note. Ива передала тот же смысл словами You have my note.',
+    'Записка перешла обратно к Иве',
+    'Ива по-прежнему автор и владелица записки. Люми несёт её к мельнику.',
+  ),
 } as const;

@@ -54,6 +54,8 @@ export function CatDialogue({
   room,
   onNextEpisode,
   nextEpisodeAvailable,
+  nextEpisodeBlocked,
+  nextActionLabel,
   onExplain,
   onSpeak,
   playing,
@@ -75,6 +77,8 @@ export function CatDialogue({
   room: PuzzleState;
   onNextEpisode: () => void;
   nextEpisodeAvailable: boolean;
+  nextEpisodeBlocked: boolean;
+  nextActionLabel?: string;
   onExplain: (choice: MeaningChoice) => void;
   onSpeak: (word: string) => void;
   playing: string | null;
@@ -87,6 +91,9 @@ export function CatDialogue({
     animate: boolean;
     getMouth: () => CatMouth;
     message: string;
+    auto: boolean;
+    onAutoToggle: () => void;
+    onPauseAuto: () => void;
     onToggle: () => void;
     onRepeat: () => void;
   };
@@ -112,12 +119,15 @@ export function CatDialogue({
     (Boolean(room.definition.continuation) || nextEpisodeAvailable) &&
     canContinue;
   useEffect(() => {
+    replyArea.current?.scrollTo({ top: 0 });
+  }, [index]);
+  useEffect(() => {
     if (meaningCheck && !suspended)
       answerFeedback.current?.scrollIntoView({ block: 'nearest' });
   }, [meaningCheck, suspended, room.explanations.length]);
   useEffect(() => {
     if (!suspended) ref.current?.focus({ preventScroll: true });
-  }, [conversation, index, suspended]);
+  }, [conversation, suspended]);
   useEffect(() => {
     const target = field.current;
     return () => {
@@ -125,8 +135,8 @@ export function CatDialogue({
     };
   }, [field]);
   function changeLine(nextIndex: number) {
-    replyArea.current?.scrollTo({ top: 0 });
     onIndex(nextIndex);
+    ref.current?.focus({ preventScroll: true });
   }
   function next() {
     if (suspended) return;
@@ -139,14 +149,21 @@ export function CatDialogue({
     }
     if (!canContinue) return;
     if (nextEpisode) {
-      onNextEpisode();
+      if (!nextEpisodeBlocked) onNextEpisode();
       return;
     }
     if (last) onFinish();
     else changeLine(index + 1);
   }
   const previousAction = index > 0 && !meaningCheck && (
-    <button onClick={() => changeLine(index - 1)}>Назад</button>
+    <button
+      onClick={() => {
+        catVoice.onPauseAuto();
+        changeLine(index - 1);
+      }}
+    >
+      Назад
+    </button>
   );
   const restartAction = conversation === 'success' && !meaningCheck && (
     <button
@@ -157,17 +174,22 @@ export function CatDialogue({
     </button>
   );
   const continueAction = nextEpisode && (
-    <button className="primary" onClick={onNextEpisode}>
+    <button
+      className="primary"
+      disabled={nextEpisodeBlocked}
+      onClick={onNextEpisode}
+    >
       {room.definition.continuation
         ? (room.definition.presentation?.continuationAction ??
           'Следующая часть')
-        : room.episode === 'chapterFinale'
-          ? 'Отправиться на станцию'
-          : room.episode === 'chapter-02-20'
-            ? 'Отправиться в Сады указателей'
-            : room.definition.message
-              ? 'Следующий эпизод'
-              : 'Следующая просьба'}
+        : (nextActionLabel ??
+          (room.episode === 'chapterFinale'
+            ? 'Отправиться на станцию'
+            : room.episode === 'chapter-02-20'
+              ? 'Отправиться в Сады указателей'
+              : room.definition.message
+                ? 'Следующий эпизод'
+                : 'Следующая просьба'))}
     </button>
   );
   const replyAction = (
@@ -298,10 +320,41 @@ export function CatDialogue({
             >
               ↻
             </button>
+            {!last && (
+              <button
+                type="button"
+                className="dialogue-auto"
+                aria-label="Автопереход"
+                aria-pressed={catVoice.enabled && catVoice.auto}
+                disabled={!catVoice.enabled}
+                onClick={catVoice.onAutoToggle}
+              >
+                {!catVoice.enabled
+                  ? 'Авто'
+                  : catVoice.auto
+                    ? 'Авто: вкл.'
+                    : 'Авто: пауза'}
+              </button>
+            )}
           </div>
         )}
       </div>
-      <div ref={replyArea} className="cat-line" aria-live="polite" tabIndex={0}>
+      <div
+        ref={replyArea}
+        className="cat-line"
+        aria-live="polite"
+        tabIndex={0}
+        onFocusCapture={(event) => {
+          if (event.target.matches(':focus-visible')) catVoice.onPauseAuto();
+        }}
+        onTouchMove={catVoice.onPauseAuto}
+        onWheel={(event) => {
+          if (
+            event.currentTarget.scrollHeight > event.currentTarget.clientHeight
+          )
+            catVoice.onPauseAuto();
+        }}
+      >
         {catVoice.available && catVoice.message && (
           <small className="cat-voice-message" role="status">
             {catVoice.message}

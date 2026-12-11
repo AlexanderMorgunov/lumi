@@ -1,5 +1,6 @@
 import { episodes, type EpisodeId, type MeaningChoice } from './episodes';
 import { expandContraction, isContraction } from './contractions';
+import { deviceOpen } from './garden-live';
 import {
   expandExchange,
   exchangeForm,
@@ -53,11 +54,19 @@ export type Evaluation = {
   referentId?: string;
 };
 export type Attempt = Evaluation & { words: string[]; levelId: string };
+export const recoveryThreshold = 3;
 export type Feedback =
   | 'start'
   | 'move'
   | 'push'
   | 'blocked'
+  | 'grab-hold'
+  | 'grab-choose'
+  | 'grab-release'
+  | 'grab-missing'
+  | 'grab-wall'
+  | 'grab-obstacle'
+  | 'carry'
   | 'undo'
   | 'reset'
   | 'incomplete'
@@ -70,15 +79,18 @@ export type Feedback =
   | 'success'
   | 'hint';
 export type PuzzleState = Room & {
+  grab: 'choose' | { wordId: string } | null;
   explanations: MeaningChoice[];
   history: Room[];
   attempts: Attempt[];
+  recovery: Partial<Record<string, { failures: number; checked: boolean }>>;
   hintUsed: boolean;
   feedback: Feedback;
   revision: number;
 };
 export type PuzzleAction =
   | { type: 'move'; direction: Direction }
+  | { type: 'grab' }
   | { type: 'reset' }
   | { type: 'undo' }
   | { type: 'apply' }
@@ -99,6 +111,7 @@ export function createPuzzle(
     explanations: [],
     ...definition.start,
     facing: 'up',
+    grab: null,
     moves: 0,
     completed: false,
     deliveredItem: false,
@@ -119,6 +132,7 @@ export function createPuzzle(
     pieces: definition.pieces.map((piece) => ({ ...piece })),
     history: [],
     attempts: [],
+    recovery: {},
     hintUsed: false,
     feedback: 'start',
     revision: 0,
@@ -139,12 +153,86 @@ export function isWall(p: Position, level: LevelDefinition) {
     level.walls.some((w) => samePosition(w, p))
   );
 }
+
+function blocksMove(p: Position, state: PuzzleState) {
+  return (
+    isWall(p, state.definition) ||
+    Boolean(
+      state.definition.liveRoute?.devices.some(
+        (device) =>
+          device.passage &&
+          samePosition(p, device.passage) &&
+          !deviceOpen(device, state.pieces),
+      ),
+    )
+  );
+}
+const grabDirections = ['up', 'down', 'left', 'right'] as const;
+
+function adjacentWord(state: Room, direction: Direction) {
+  const target = add(state, offsets[direction]);
+  return state.pieces.find(
+    (piece) => piece.kind === 'word' && samePosition(piece, target),
+  );
+}
+
+function heldStep(state: PuzzleState, direction: Direction, wordId: string) {
+  const word = state.pieces.find((piece) => piece.id === wordId);
+  if (!word) return null;
+  const hero = add(state, offsets[direction]);
+  const target = add(word, offsets[direction]);
+  if (blocksMove(hero, state) || blocksMove(target, state)) return 'grab-wall';
+  if (
+    state.pieces.some(
+      (piece) =>
+        piece.id !== wordId &&
+        (samePosition(piece, hero) || samePosition(piece, target)),
+    )
+  )
+    return 'grab-obstacle';
+  return { hero, target };
+}
+
+export function grabTargets(
+  state: PuzzleState,
+): { direction: Direction; position: Position }[] {
+  const { grab } = state;
+  if (!grab) return [];
+  return grabDirections.flatMap((direction) => {
+    if (grab === 'choose') {
+      const word = adjacentWord(state, direction);
+      return word ? [{ direction, position: word }] : [];
+    }
+    const step = heldStep(state, direction, grab.wordId);
+    return step && typeof step !== 'string'
+      ? [{ direction, position: step.target }]
+      : [];
+  });
+}
+
+function takeWord(
+  state: PuzzleState,
+  wordId: string,
+  facing: Direction,
+  revision: number,
+): PuzzleState {
+  return {
+    ...state,
+    grab: { wordId },
+    facing,
+    feedback: 'grab-hold',
+    revision,
+  };
+}
 export function readPhrase(state: Room): string[] {
   const words = state.definition.slots.map((slot) => {
     const piece = state.pieces.find((p) => samePosition(p, slot));
     return piece?.kind === 'word' ? piece.word : '';
   });
-  if (state.definition.message?.exchange) {
+  if (
+    state.definition.message?.exchange ||
+    state.definition.allowShorterAnswers
+  ) {
     let start = 0;
     let end = words.length;
     while (
@@ -239,7 +327,12 @@ export function evaluateWords(
     };
   if (
     (words.length !== definition.slots.length &&
-      !(definition.optionalLeadingArticle && words.length === 1)) ||
+      !(definition.optionalLeadingArticle && words.length === 1) &&
+      !(
+        definition.allowShorterAnswers &&
+        words.length >= 2 &&
+        words.length < definition.slots.length
+      )) ||
     words.some((word) => !word)
   )
     return { ...base, form: 'incomplete' };
@@ -510,12 +603,72 @@ export function reducePuzzle(
   state: PuzzleState,
   action: PuzzleAction | StageAction,
 ): PuzzleState {
+  let next = updatePuzzle(state, action);
+  if (next === state) return next;
+  const route = next.definition.liveRoute;
+  if (route && action.type === 'move' && !state.completed) {
+    const carrying =
+      next.deliveredItem ||
+      Boolean(route.pickup && samePosition(next, route.pickup));
+    const completed =
+      samePosition(next, route.exit) &&
+      (route.pickup
+        ? carrying
+        : route.devices.every((device) => deviceOpen(device, next.pieces)));
+    if (carrying !== next.deliveredItem || completed) {
+      next = {
+        ...next,
+        deliveredItem: carrying,
+        completed,
+        feedback: completed ? 'success' : next.feedback,
+      };
+    }
+  }
+  const level = next.definition.id;
+  const progress = next.recovery[level];
+  if (progress?.failures === recoveryThreshold) return next;
+
+  if (action.type === 'apply') {
+    const attempt = next.attempts.at(-1);
+    if (
+      progress?.checked ||
+      !attempt?.inReadingFrame ||
+      attempt.goal ||
+      attempt.form === 'incomplete'
+    )
+      return next;
+    return {
+      ...next,
+      recovery: {
+        ...next.recovery,
+        [level]: { failures: (progress?.failures ?? 0) + 1, checked: true },
+      },
+    };
+  }
+  if (
+    progress?.checked &&
+    (state.definition !== next.definition ||
+      (next.pieces !== state.pieces &&
+        !matches(readPhrase(state), readPhrase(next))))
+  )
+    return {
+      ...next,
+      recovery: { ...next.recovery, [level]: { ...progress, checked: false } },
+    };
+  return next;
+}
+
+function updatePuzzle(
+  state: PuzzleState,
+  action: PuzzleAction | StageAction,
+): PuzzleState {
   const revision = state.revision + 1;
   if (action.type === 'reset')
     return {
       ...createPuzzle(state.episode, state.rootDefinition),
       explanations: state.explanations,
       attempts: state.attempts,
+      recovery: state.recovery,
       hintUsed: state.hintUsed,
       feedback: 'reset',
       revision,
@@ -528,6 +681,7 @@ export function reducePuzzle(
       ? {
           ...state,
           ...previous,
+          grab: null,
           history: state.history.slice(0, -1),
           feedback: 'undo',
           revision,
@@ -547,12 +701,30 @@ export function reducePuzzle(
       messages: state.messages,
       history: [...state.history, snapshot(state)],
       attempts: state.attempts,
+      recovery: state.recovery,
       explanations: state.explanations,
       hintUsed: state.hintUsed,
       revision,
     };
   }
-  if (state.completed) return state;
+  if (
+    state.completed ||
+    (state.definition.liveRoute && action.type === 'apply')
+  )
+    return state;
+  if (action.type === 'grab') {
+    if (state.grab)
+      return { ...state, grab: null, feedback: 'grab-release', revision };
+    const front = adjacentWord(state, state.facing);
+    if (front) return takeWord(state, front.id, state.facing, revision);
+    const candidates = grabTargets({ ...state, grab: 'choose' });
+    const only = candidates.length === 1 ? candidates[0] : undefined;
+    const word = only && adjacentWord(state, only.direction);
+    if (only && word) return takeWord(state, word.id, only.direction, revision);
+    return candidates.length
+      ? { ...state, grab: 'choose', feedback: 'grab-choose', revision }
+      : { ...state, feedback: 'grab-missing', revision };
+  }
   if (action.type === 'apply') {
     const evaluation = evaluatePhrase(state);
     const effect = state.definition.answers.find((answer) =>
@@ -587,6 +759,7 @@ export function reducePuzzle(
         : undefined;
     return {
       ...state,
+      grab: null,
       revision,
       attempts: [
         ...state.attempts,
@@ -614,6 +787,9 @@ export function reducePuzzle(
                       audienceLabel: message.exchange.audienceLabel,
                     }
                   : {}),
+                ...(message.audienceLabel
+                  ? { audienceLabel: message.audienceLabel }
+                  : {}),
                 ...(message.subject ? { subject: message.subject } : {}),
                 ...(describedObject
                   ? {
@@ -626,7 +802,8 @@ export function reducePuzzle(
                   : {}),
                 text: message.exchange
                   ? exchangeText(readPhrase(state))
-                  : readPhrase(state).join(' '),
+                  : readPhrase(state).join(' ') + (message.question ? '?' : ''),
+                ...(message.question ? { question: true } : {}),
                 ...(message.exchange?.act === 'question'
                   ? { question: true, reply: exchangeReply(message.exchange) }
                   : {}),
@@ -689,17 +866,38 @@ export function reducePuzzle(
             : evaluation.form,
     };
   }
+  if (state.grab === 'choose') {
+    const word = adjacentWord(state, action.direction);
+    return word ? takeWord(state, word.id, action.direction, revision) : state;
+  }
+  if (state.grab) {
+    const { wordId } = state.grab;
+    const step = heldStep(state, action.direction, wordId);
+    if (!step) return state;
+    if (typeof step === 'string') return { ...state, feedback: step, revision };
+    return {
+      ...state,
+      ...step.hero,
+      pieces: state.pieces.map((piece) =>
+        piece.id === wordId ? { ...piece, ...step.target } : piece,
+      ),
+      moves: state.moves + 1,
+      history: [...state.history, snapshot(state)],
+      feedback: 'carry',
+      revision,
+    };
+  }
   const delta = offsets[action.direction];
   const destination = add(state, delta);
   const pushed = new Set<Piece['id']>();
   let cursor = destination;
-  while (!isWall(cursor, state.definition)) {
+  while (!blocksMove(cursor, state)) {
     const piece = state.pieces.find((p) => samePosition(p, cursor));
     if (!piece) break;
     pushed.add(piece.id);
     cursor = add(cursor, delta);
   }
-  if (isWall(cursor, state.definition))
+  if (blocksMove(cursor, state))
     return {
       ...state,
       facing: action.direction,
@@ -719,6 +917,20 @@ export function reducePuzzle(
     feedback: pushed.size ? 'push' : 'move',
   };
 }
+const recoverySoundWords: Partial<Record<EpisodeId, string>> = {
+  key: 'key',
+  choiceKey: 'key',
+  apple: 'apple',
+  choiceApple: 'apple',
+  egg: 'egg',
+};
+
+export function recoveryHint(state: PuzzleState): string {
+  const word = recoverySoundWords[state.episode];
+  if (word) return `Произнеси ${word}. С какого звука начинается слово?`;
+  return feedbackText(state);
+}
+
 export function feedbackText(state: PuzzleState): string {
   if (state.definition.presentation) {
     if (state.feedback === 'hint') return state.definition.presentation.hint;
@@ -727,6 +939,21 @@ export function feedbackText(state: PuzzleState): string {
     if (state.feedback === 'start') return state.definition.presentation.quest;
   }
   switch (state.feedback) {
+    case 'grab-hold':
+    case 'carry':
+      return grabTargets(state).length
+        ? 'Люми держит табличку. Выбери подсвеченное направление.'
+        : 'Нет места для шага.';
+    case 'grab-choose':
+      return 'Выбери табличку стрелкой.';
+    case 'grab-missing':
+      return 'Подойди к табличке.';
+    case 'grab-wall':
+      return 'Стена на пути.';
+    case 'grab-obstacle':
+      return 'Путь занят.';
+    case 'grab-release':
+      return '';
     case 'blocked':
       return 'Здесь не пройти. Можно обойти препятствие или отменить ход.';
     case 'outside':
@@ -738,6 +965,8 @@ export function feedbackText(state: PuzzleState): string {
         return 'Поставь слова рядом, без пустых клеток между ними. I’m Lumi занимает две клетки, I am Lumi — три. Пустую клетку можно оставить с любого края.';
       if (state.definition.optionalLeadingArticle)
         return 'Поставь название предметов в правую клетку рамки. Слева можно поставить артикль или оставить место пустым — реши по смыслу просьбы.';
+      if (state.definition.allowShorterAnswers)
+        return 'Поставь слова подряд. При коротком ответе свободную клетку можно оставить с края рамки.';
       return 'Заполни все клетки рамки словами. Сейчас сочетание ещё не собрано.';
     case 'order':
       return 'Слова в рамке стоят в неверном порядке. Проверь порядок по правилу в журнале.';

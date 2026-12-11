@@ -1,56 +1,68 @@
-import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { Cutscene } from './Cutscene';
+import gardenFilm from './garden-arrival-film.json';
+import stationFilm from './station-arrival-film.json';
 import './station.css';
 
+const arrivals = {
+  'chapter-02-01': {
+    className: 'station-arrival-film',
+    film: stationFilm,
+    labels: {
+      scene: 'Дорога к станции',
+      video: 'Люми и Тик по дороге к станции',
+      pause: 'Пауза ролика «Дорога к станции»',
+      eyebrow: 'Глава II',
+      title: 'Станция встреч',
+      skip: 'Пропустить ролик',
+    },
+    soundscape: { music: 'audio/station-arrival/quiet-welcome-v1.mp3' },
+    narration: true,
+  },
+  'chapter-03-01': {
+    className: 'garden-arrival-film',
+    film: gardenFilm,
+    labels: {
+      scene: 'Дорога в Сады указателей',
+      video: 'Путь от Станции встреч до стеклянного навеса',
+      pause: 'Пауза ролика «Дорога в Сады указателей»',
+      eyebrow: 'Глава III',
+      title: 'Сады указателей',
+      skip: 'Пропустить ролик',
+    },
+    soundscape: { music: gardenFilm.music },
+    narration: true,
+  },
+};
+
 export function ChapterArrival({
+  destination,
   onEnter,
   onBack,
-  blocked,
+  musicEnabled,
+  onMusicChange,
+  autoplay,
+  suspended,
+  windowButton,
 }: {
+  destination: keyof typeof arrivals;
   onEnter: () => void;
   onBack: () => void;
-  blocked: boolean;
+  musicEnabled: boolean;
+  onMusicChange: (enabled: boolean) => void;
+  autoplay: boolean;
+  suspended: boolean;
+  windowButton?: ReactNode;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    button.current?.focus({ preventScroll: true });
-  }, []);
   return (
-    <section
-      className="chapter-arrival"
-      aria-label="Дорога к станции"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !blocked) {
-          event.preventDefault();
-          onBack();
-        }
-      }}
-    >
-      <div className="arrival-copy">
-        <span className="eyebrow">ГЛАВА II · ДОРОГА ОГНЕЙ</span>
-        <h1>Станция встреч</h1>
-        <p>
-          Марта заперла мастерскую. Кот остался греться у окна, а Люми и Тик
-          вышли на мокрую тропу. У почтовой станции Марта догнала их.
-        </p>
-        <p>
-          Под навесом лежали сорванные ветром бирки. Тик поднял одну: «Начнём с
-          имён. Кто пришёл на станцию?»
-        </p>
-        <p className="arrival-topic">Первое сообщение · как представиться</p>
-        <div className="arrival-actions">
-          <button
-            ref={button}
-            className="primary"
-            disabled={blocked}
-            onClick={onEnter}
-          >
-            Подойти к станции →
-          </button>
-          <button disabled={blocked} onClick={onBack}>
-            К карте фонарей
-          </button>
-        </div>
-      </div>
-    </section>
+    <Cutscene
+      {...arrivals[destination]}
+      suspended={suspended}
+      autoplay={autoplay}
+      onFinish={onEnter}
+      onBack={onBack}
+      musicControl={{ enabled: musicEnabled, onChange: onMusicChange }}
+      windowButton={windowButton}
+    />
   );
 }

@@ -25,6 +25,7 @@ test('station: arrival, two authors, touch/keyboard, journal, undo, replay and p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await observeAudio(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   if (mobile) await page.setViewportSize({ width: 800, height: 360 });
   await page.goto('/tests/fixtures/station.html');
   await page.getByRole('button', { name: /Карта фонарей/ }).click();
@@ -39,7 +40,7 @@ test('station: arrival, two authors, touch/keyboard, journal, undo, replay and p
     page.getByRole('region', { name: 'Дорога к станции' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Подойти к станции →' }),
+    page.getByRole('button', { name: 'Смотреть историю' }),
   ).toBeFocused();
   await page.screenshot({ path: info.outputPath('arrival.png') });
   await page
@@ -52,7 +53,7 @@ test('station: arrival, two authors, touch/keyboard, journal, undo, replay and p
   await page
     .getByRole('button', { name: 'Перейти к эпизоду', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Подойти к станции →' }).click();
+  await page.getByRole('button', { name: 'Пропустить ролик' }).click();
   await expect(field(page)).toHaveAttribute('data-level-id', 'chapter-02-01');
   await expect(field(page)).toHaveAttribute('data-scene-state', 'ready');
   await expect(page.locator('[data-marta-visible="true"]')).toBeVisible();
