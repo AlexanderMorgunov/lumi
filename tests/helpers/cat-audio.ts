@@ -15,7 +15,7 @@ export async function observeAudio(page: Page) {
         // Foreground speech only; the long-lived music player has no initial URL.
         if (
           typeof args[0] === 'string' &&
-          /\/audio\/(cat|station|en-US)\//.test(args[0])
+          /\/audio\/(cat|station|garden|en-US)\//.test(args[0])
         )
           window.voiceTestPlayers.push(player);
         return player;

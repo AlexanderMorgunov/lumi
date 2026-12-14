@@ -98,6 +98,11 @@ test('landscape road exposes twelve lanterns and explains locked chapters', asyn
     'Заверши финальный эпизод мастерской',
   );
   await expect(
+    page.getByText(
+      /Заверши финальный эпизод мастерской.*откроется дорога к станции/,
+    ),
+  ).toBeVisible();
+  await expect(
     page.getByRole('button', { name: 'Эпизод пока закрыт' }),
   ).toBeDisabled();
   await expect(

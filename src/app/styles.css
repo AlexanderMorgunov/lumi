@@ -1497,16 +1497,18 @@ details p {
   background: transparent;
   box-shadow: none;
 }
-.mobile-dialogue .cat-heading:has(.dialogue-auto) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.mobile-dialogue .cat-heading:has(.dialogue-auto) .cat-voice-controls {
-  grid-area: 3 / 1 / 4 / -1;
-  flex-wrap: wrap;
-}
 @media (max-width: 620px) {
   .mobile-dialogue:has(.viewport[data-scene-state='ready']) .location {
     display: none;
+  }
+  .mobile-dialogue .cat-heading:has(.dialogue-auto:enabled) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mobile-dialogue
+    .cat-heading:has(.dialogue-auto:enabled)
+    .cat-voice-controls {
+    grid-area: 3 / 1 / 4 / -1;
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 420px) {
@@ -2421,6 +2423,102 @@ details p {
   pointer-events: none;
 }
 
+.recovery-card {
+  position: absolute;
+  z-index: 6;
+  top: max(74px, calc(env(safe-area-inset-top) + 60px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px 4px 12px;
+  background: #21372e;
+  border: 1px solid #c2a878;
+  border-radius: 12px;
+  color: #fff1ce;
+  box-shadow: 0 4px 16px #132a2380;
+  font-size: 0.88rem;
+}
+.message-context ~ .recovery-card {
+  top: max(162px, calc(env(safe-area-inset-top) + 148px));
+}
+.recovery-copy {
+  min-width: 0;
+  max-width: 42ch;
+  max-height: min(7rem, 23dvh);
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+.recovery-copy strong {
+  display: block;
+  color: #ebcd91;
+  font-family: Georgia, serif;
+}
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.recovery-card button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.recovery-close {
+  flex: none;
+  background: transparent;
+  box-shadow: none;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .recovery-card {
+    top: max(124px, calc(env(safe-area-inset-top) + 110px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .message-context ~ .recovery-card {
+    top: max(219px, calc(env(safe-area-inset-top) + 205px));
+  }
+  .recovery-actions {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .recovery-close {
+    grid-area: 1 / 2;
+  }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  .workshop:not(.conversing):has(.recovery-card) {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+  .workshop:not(.conversing) .recovery-card {
+    position: relative;
+    inset: auto;
+    transform: none;
+    grid-area: 3 / 1;
+    justify-self: center;
+    max-width: 100%;
+  }
+  .workshop:not(.conversing):has(.recovery-card) .landscape-board-space {
+    grid-area: 4 / 1;
+  }
+  .workshop:not(.conversing):has(.recovery-card) .hud-bottom {
+    grid-area: 5 / 1;
+  }
+}
+@media (orientation: landscape) and (max-width: 540px) and (max-height: 530px) {
+  .recovery-card .recovery-invite {
+    display: none;
+  }
+  .recovery-card .recovery-actions {
+    flex-wrap: nowrap;
+  }
+  .recovery-card .recovery-actions button {
+    text-transform: capitalize;
+  }
+}
 @media (orientation: portrait) and (max-width: 700px) {
   .grab-toast {
     position: absolute;

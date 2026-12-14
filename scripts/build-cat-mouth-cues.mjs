@@ -3,8 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 // Offline amplitude cues for the existing recordings, not phoneme recognition.
-const station = process.argv.includes('--station');
-const prefix = station ? 'station' : 'cat';
+const prefix = process.argv.includes('--garden')
+  ? 'garden'
+  : process.argv.includes('--station')
+    ? 'station'
+    : 'cat';
 const manifest = JSON.parse(
   await readFile(`src/game/${prefix}-voice-manifest.json`, 'utf8'),
 );

@@ -10,6 +10,53 @@ import {
   type Direction,
 } from './puzzle';
 
+it('offers recovery once after three full wrong submissions separated by a phrase edit', () => {
+  const start = createPuzzle('choiceKey');
+  let room: PuzzleState = {
+    ...start,
+    x: 3,
+    y: 1,
+    facing: 'up',
+    pieces: start.pieces.map((piece) =>
+      piece.id === 'an'
+        ? { ...piece, x: 3, y: 0 }
+        : piece.id === 'key'
+          ? { ...piece, y: 0 }
+          : piece,
+    ),
+  };
+  const level = room.definition.id;
+  const apply = () => {
+    room = reducePuzzle(room, { type: 'apply' });
+    return room.recovery[level]?.failures;
+  };
+  const action = (input: Parameters<typeof reducePuzzle>[1]) => {
+    room = reducePuzzle(room, input);
+  };
+  const grabLeft = () => {
+    action({ type: 'grab' });
+    action({ type: 'move', direction: 'left' });
+  };
+  expect(apply()).toBe(1);
+  expect(apply()).toBe(1);
+  action({ type: 'move', direction: 'up' });
+  expect(apply()).toBe(1);
+  grabLeft();
+  expect(apply()).toBe(1);
+  expect(room.feedback).toBe('incomplete');
+  action({ type: 'undo' });
+  expect(apply()).toBe(2);
+  grabLeft();
+  action({ type: 'move', direction: 'right' });
+  expect(apply()).toBe(3);
+  expect(apply()).toBe(3);
+  expect(room.hintUsed).toBe(false);
+  action({ type: 'hint' });
+  expect(room.hintUsed).toBe(true);
+  action({ type: 'reset' });
+  expect(room.recovery[level]?.failures).toBe(3);
+});
+
 describe('word grab', () => {
   const start = createPuzzle('choiceKey');
   const move = (state: PuzzleState, direction: Direction) =>

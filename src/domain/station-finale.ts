@@ -1,5 +1,5 @@
 import type { LevelDefinition } from './levels';
-import type { ParticipantId } from './station-chapter';
+import type { StationParticipantId } from './station-chapter';
 import { stationLesson, type StationLesson } from './station-next';
 import { expandExchange, exchangeText } from './station-exchange';
 
@@ -52,8 +52,8 @@ type Lesson = {
   accepted?: readonly string[];
   other?: readonly string[];
   tiles?: readonly string[];
-  speaker: ParticipantId;
-  recipient?: ParticipantId;
+  speaker: StationParticipantId;
+  recipient?: StationParticipantId;
   author?: string;
   audience?: string;
   question?: string;

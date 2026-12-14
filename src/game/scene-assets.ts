@@ -1,5 +1,6 @@
 import { episodes } from '../domain/episodes';
 import type { PuzzleState } from '../domain/puzzle';
+import type { LevelDefinition } from '../domain/levels';
 import { stationArt, stationIllustrations } from './station-illustrations';
 
 const texturePaths = new Map<string, string>([
@@ -13,6 +14,20 @@ const texturePaths = new Map<string, string>([
   ['lumi-emotes', 'art/lumi/lumi-emotes-v1.webp'],
   ['cat-emotes', 'art/lumi/cat-emotes-v1.webp'],
   ['station', 'art/station/station-v1.webp'],
+  ['greenhouse', 'art/garden/greenhouse-v1.webp'],
+  ['alley', 'art/garden/alley-v1.webp'],
+  ['terrace', 'art/garden/terrace-v1.webp'],
+  ['east-gate', 'art/garden/east-gate-v1.webp'],
+  ['lit-gate', 'art/garden/lit-gate-v1.webp'],
+  ['wheel', 'art/garden/wheel-v1.webp'],
+  ['map', 'art/garden/map-v1.webp'],
+  ['lamp', 'art/garden/lamp-v1.webp'],
+  ['note', 'art/garden/note-v1.webp'],
+  ['picket-fence', 'art/garden/picket-fence-v1.webp'],
+  ['picket-gate-closed', 'art/garden/picket-gate-closed-v1.webp'],
+  ['picket-gate-open', 'art/garden/picket-gate-open-v1.webp'],
+  ['signal-reflector', 'art/garden/signal-reflector-v1.webp'],
+  ['paper-tag', 'art/garden/tag-v1.webp'],
   ['marta-emotes', 'art/station/marta-emotes-v1.webp'],
   ['tik-emotes', 'art/station/tik-emotes-v1.webp'],
   ['book', 'art/props/book-v1.webp'],
@@ -35,15 +50,32 @@ const propTextures = new Map([
   ['robots', 'robot'],
   ['books', 'book'],
   ['keys', 'brass-key'],
+  ['box', 'cargo-crate'],
+  ['bag', 'travel-bag'],
+  ['tag', 'paper-tag'],
 ]);
 
 export const propTexture = (noun: string) => propTextures.get(noun) ?? noun;
+export const sceneryTexture = (level: LevelDefinition, completed = false) =>
+  completed && level.openSceneryOnSuccess
+    ? 'lit-gate'
+    : (level.setting ?? (level.message ? 'station' : 'room'));
 
 export function roomTextures(room: PuzzleState): Set<string> {
   const keys = new Set(['forest', 'lumi', 'lumi-emotes', 'lumi-grab']);
   const { episode, definition } = room;
   if (definition.message) {
-    keys.add('station').add('marta-emotes').add('tik-emotes');
+    keys.add(sceneryTexture(definition)).add('tik-emotes');
+    if (episode === 'chapter-03-15') keys.add('lit-gate');
+    if (definition.liveRoute)
+      keys
+        .add('picket-fence')
+        .add('picket-gate-closed')
+        .add('picket-gate-open');
+    if (definition.liveRoute?.pickup) keys.add('lamp');
+    if (definition.liveRoute?.kind === 'shared-open')
+      keys.add('cargo-crate').add('signal-reflector');
+    if (!definition.setting) keys.add('marta-emotes');
   } else {
     keys.add('room').add('foreground').add('cat-emotes');
     keys.add(episode === 'cat' ? 'cat-picture' : 'travel-bag');
@@ -63,6 +95,7 @@ export function roomTextures(room: PuzzleState): Set<string> {
   }
   if (definition.presentation) {
     for (const object of room.reference?.objects ?? []) {
+      if (object.noun === 'waymark') continue;
       if (object.display !== 'record') {
         keys.add(propTexture(object.noun));
         continue;

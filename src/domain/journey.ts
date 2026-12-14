@@ -1,4 +1,59 @@
 import type { EpisodeId } from './episodes';
+import { gardenEpisodes } from './garden-chapter';
+
+export const chapterThreeStops: readonly {
+  title: string;
+  topic: string;
+  ids: readonly EpisodeId[];
+}[] = [
+  {
+    title: 'Под стеклом',
+    topic: 'Описываем состояние · wet, dry',
+    ids: ['chapter-03-01'],
+  },
+  {
+    title: 'Две бирки',
+    topic: 'Прилагательное перед существительным · a new tag, an old tag',
+    ids: ['chapter-03-02'],
+  },
+  {
+    title: 'Зонт у двери',
+    topic: 'Один предмет рядом или дальше · this, that',
+    ids: ['chapter-03-03'],
+  },
+  {
+    title: 'Ящики к выходу',
+    topic: 'Предметы рядом или дальше · these, those',
+    ids: ['chapter-03-04'],
+  },
+  {
+    title: 'Твоя сумка',
+    topic: 'Принадлежность · my, your',
+    ids: ['chapter-03-05'],
+  },
+  ...(
+    [
+      ['chapter-03-06', 'Владелец и держатель · his, her'],
+      ['chapter-03-07', 'Общие вещи · our, their, your'],
+      ['chapter-03-08', 'Имя владельца · ’s и сокращение is'],
+      ['chapter-03-09', 'Вопрос о владельце · whose · сигнальная развилка'],
+      [
+        'chapter-03-10',
+        'Притяжательные местоимения · mine, yours, his, hers, ours, theirs',
+      ],
+      ['chapter-03-11', 'Принадлежность и сокращение · its, it’s'],
+      ['chapter-03-12', 'У кого вещь · I, you, we, they + have'],
+      ['chapter-03-13', 'У кого вещь · he, she, it и имя + has'],
+      ['chapter-03-14', 'Какая схема · that map, the old map'],
+      ['chapter-03-15', 'Сигнал мельнику · have, has, is · общий паз'],
+      ['chapter-03-16', 'Записка Ивы · принадлежность и передача'],
+    ] as const
+  ).map(([id, topic]) => ({
+    title: gardenEpisodes[id].title,
+    topic,
+    ids: [id],
+  })),
+];
 
 export const chapterTwoStops: readonly {
   ids: readonly EpisodeId[];
@@ -182,7 +237,7 @@ export const journeyChapters = [
   },
   {
     title: 'Сады указателей',
-    topic: 'Принадлежность · my / your · have / has',
+    topic: 'Описание и принадлежность',
     description: 'Помогаем вернуть потерянные вещи их владельцам.',
     available: false,
   },

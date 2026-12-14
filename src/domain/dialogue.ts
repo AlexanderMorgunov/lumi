@@ -141,14 +141,19 @@ export function dialogueStory(
       lines: conversation === 'task' ? authored.introduction : authored.success,
       action: room.definition.message
         ? conversation === 'task'
-          ? room.definition.message.intent === 'label-group'
-            ? 'Собрать подпись'
-            : room.definition.message.exchange?.act === 'question'
-              ? 'Собрать вопрос'
-              : room.definition.message.exchange?.act === 'short-answer'
-                ? 'Собрать ответ'
-                : 'Собрать сообщение'
-          : 'На станцию'
+          ? room.definition.liveRoute
+            ? 'Выйти на поле'
+            : room.definition.message.intent === 'label-group'
+              ? 'Собрать подпись'
+              : room.definition.message.question ||
+                  room.definition.message.exchange?.act === 'question'
+                ? 'Собрать вопрос'
+                : room.definition.message.exchange?.act === 'short-answer'
+                  ? 'Собрать ответ'
+                  : 'Собрать сообщение'
+          : room.definition.setting
+            ? 'Вернуться к полю'
+            : 'На станцию'
         : conversation === 'task'
           ? 'Начать просьбу'
           : 'В мастерскую',

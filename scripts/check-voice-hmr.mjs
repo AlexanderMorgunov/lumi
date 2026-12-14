@@ -7,6 +7,7 @@ await mkdir(root, { recursive: true });
 await copyFile('src/game/cat-mouth.ts', root + '/cat-mouth.ts');
 const save = (name, clips) =>
   writeFile(root + '/' + name, JSON.stringify({ step: 0.08, clips }));
+await save('garden-mouth-cues.json', []);
 await save('cat-mouth-cues.json', [
   { file: 'audio/cat/cat.mp3', frames: '10' },
 ]);

@@ -1,0 +1,15 @@
+{
+  "duration": 14.8,
+  "video": "video/garden-arrival-v1.mp4",
+  "poster": "art/garden/arrival-station-v1.webp",
+  "music": "audio/garden-arrival/quiet-woodland-discovery-v1.mp3",
+  "cues": [
+    { "start": 0, "end": 4.4, "text": "Марта осталась на станции." },
+    {
+      "start": 4.4,
+      "end": 9.2,
+      "text": "Люми и Тик пошли к Садам указателей."
+    },
+    { "start": 9.2, "end": 14.8, "text": "За стеклом уже горел свет." }
+  ]
+}

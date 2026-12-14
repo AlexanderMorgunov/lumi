@@ -119,6 +119,10 @@ test('completes voiced episodes 8–12 through real controls with linked objects
           await expect(
             page.getByRole('button', { name: /Передать просьбу/ }),
           ).toBeEnabled();
+          if (x === 5)
+            await page
+              .getByRole('button', { name: 'Закрыть помощь Люми' })
+              .click();
           await expect(page.getByRole('status')).toContainText(
             x === 5 ? 'конкретные' : 'множественное число',
           );
